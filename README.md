@@ -198,6 +198,10 @@ A few community projects built around Zserio:
 * [zserio-cmake-helper](https://github.com/Klebert-Engineering/zserio-cmake-helper) - CMake helper
 * [zswag](https://github.com/ndsev/zswag) - REST/OpenAPI access for Zserio services
 
+## Security
+
+Found a vulnerability? Please report it privately as described in the [Security Policy](SECURITY.md).
+
 ## Contributions
 
 Contributions are very welcome but we encourage to open a
