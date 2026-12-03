@@ -8,7 +8,7 @@ on:
         type: boolean
         required: true
       arm64:
-        description: "Run one ARM leg in the smoke run, the quick check of a manual run asks for it"
+        description: "Run one ARM leg in the smoke run, with the pass with extra arguments only; the quick check asks for it"
         type: boolean
         default: false
 
@@ -183,6 +183,7 @@ jobs:
       run: |
         scripts/release.sh -p runtime_libs
 
+    # the plain pass runs on every leg, the smoke run and the quick check included,
     # clang-tidy over the test sources runs in the cpp-clang-tidy job
     - name: Run Zserio tests
       env:
@@ -190,8 +191,9 @@ jobs:
       run: |
         scripts/test.sh cpp-${PACKAGE}
 
-    # on all legs of a full run: the options generate code the default run does not compile, and whether it
-    # compiles depends on the compiler and the build type, see the MSVC Debug exclusion in build_windows_cpp.yml
+    # the pass with extra arguments runs on all legs of a full run: the options generate code the plain pass
+    # does not compile, and whether it compiles depends on the compiler and the build type, see the MSVC Debug
+    # exclusion in build_windows_cpp.yml; the smoke run skips it, the quick check runs it in the cpp-arm64 job
     - name: Run Zserio tests with extra arguments
       if: ${{ inputs.full }}
       env:
@@ -389,11 +391,13 @@ jobs:
       run: |
         scripts/release.sh -p runtime_libs
 
+    # a full run runs both passes, the quick check only the pass with extra arguments: its x86 cpp leg and its
+    # Windows MSVC leg run the plain pass, see build_windows_cpp.yml
     - name: Run Zserio tests
+      if: ${{ inputs.full }}
       run: |
         scripts/test.sh cpp-${PACKAGE}
 
-    # stays on all legs, see the cpp job
     - name: Run Zserio tests with extra arguments
       run: |
         export ZSERIO_EXTRA_ARGS="-withTypeInfoCode -withReflectionCode -withCodeComments -setCppAllocator polymorphic -withParsingInfoCode"
