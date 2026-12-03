@@ -86,6 +86,8 @@ set(ZSERIO_CPP_RUNTIME_LIB_SRCS
     zserio/DeltaContext.h
     zserio/ParsingInfo.h
     zserio/PubsubException.h
+    zserio/ReadLimits.cpp
+    zserio/ReadLimits.h
     zserio/Reflectable.h
     zserio/SerializeUtil.h
     zserio/ServiceException.h

@@ -355,14 +355,16 @@ inline uint64_t readBits64Impl(ReaderContext& ctx, uint8_t numBits)
 
 } // namespace
 
-BitStreamReader::ReaderContext::ReaderContext(
-        Span<const uint8_t> readBuffer, size_t readBufferBitSize, size_t maxArrayPrealloc) :
+BitStreamReader::ReaderContext::ReaderContext(Span<const uint8_t> readBuffer, size_t readBufferBitSize,
+        size_t maxArrayPrealloc, const ReadLimits& readLimits) :
         buffer(readBuffer),
         bufferBitSize(readBufferBitSize),
         cache(0),
         cacheNumBits(0),
         bitIndex(0),
-        maxArrayPreallocation(maxArrayPrealloc)
+        maxArrayPreallocation(maxArrayPrealloc),
+        memoryLimit(readLimits.getMemoryLimit(readBuffer.size())),
+        memoryUsed(0)
 {
     if (buffer.size() > MAX_BUFFER_SIZE)
     {
@@ -371,18 +373,19 @@ BitStreamReader::ReaderContext::ReaderContext(
     }
 }
 
-BitStreamReader::BitStreamReader(
-        const uint8_t* buffer, size_t bufferByteSize, ArrayPreallocation maxArrayPrealloc) :
-        BitStreamReader(Span<const uint8_t>(buffer, bufferByteSize), maxArrayPrealloc)
-{}
-
-BitStreamReader::BitStreamReader(Span<const uint8_t> buffer, ArrayPreallocation maxArrayPrealloc) :
-        m_context(buffer, buffer.size() * 8, maxArrayPrealloc)
+BitStreamReader::BitStreamReader(const uint8_t* buffer, size_t bufferByteSize,
+        ArrayPreallocation maxArrayPrealloc, const ReadLimits& readLimits) :
+        BitStreamReader(Span<const uint8_t>(buffer, bufferByteSize), maxArrayPrealloc, readLimits)
 {}
 
 BitStreamReader::BitStreamReader(
-        Span<const uint8_t> buffer, size_t bufferBitSize, ArrayPreallocation maxArrayPrealloc) :
-        m_context(buffer, bufferBitSize, maxArrayPrealloc)
+        Span<const uint8_t> buffer, ArrayPreallocation maxArrayPrealloc, const ReadLimits& readLimits) :
+        m_context(buffer, buffer.size() * 8, maxArrayPrealloc, readLimits)
+{}
+
+BitStreamReader::BitStreamReader(Span<const uint8_t> buffer, size_t bufferBitSize,
+        ArrayPreallocation maxArrayPrealloc, const ReadLimits& readLimits) :
+        m_context(buffer, bufferBitSize, maxArrayPrealloc, readLimits)
 {
     if (buffer.size() < (bufferBitSize + 7) / 8)
     {
@@ -391,10 +394,21 @@ BitStreamReader::BitStreamReader(
     }
 }
 
-BitStreamReader::BitStreamReader(
-        const uint8_t* buffer, size_t bufferBitSize, BitsTag, ArrayPreallocation maxArrayPrealloc) :
-        m_context(Span<const uint8_t>(buffer, (bufferBitSize + 7) / 8), bufferBitSize, maxArrayPrealloc)
+BitStreamReader::BitStreamReader(const uint8_t* buffer, size_t bufferBitSize, BitsTag,
+        ArrayPreallocation maxArrayPrealloc, const ReadLimits& readLimits) :
+        m_context(Span<const uint8_t>(buffer, (bufferBitSize + 7) / 8), bufferBitSize, maxArrayPrealloc,
+                readLimits)
 {}
+
+void BitStreamReader::chargeArrayMemory(size_t numElements, size_t elementSize)
+{
+    const uint64_t available = m_context.memoryLimit - m_context.memoryUsed;
+    if (elementSize != 0 && static_cast<uint64_t>(numElements) > available / elementSize)
+    {
+        throw CppRuntimeException("BitStreamReader: Memory limit exceeded while reading an array!");
+    }
+    m_context.memoryUsed += static_cast<uint64_t>(numElements) * elementSize;
+}
 
 uint32_t BitStreamReader::readBits(uint8_t numBits)
 {

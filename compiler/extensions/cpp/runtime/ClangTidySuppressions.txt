@@ -24,6 +24,9 @@ cppcoreguidelines-avoid-non-const-global-variables:src/zserio/pmr/MemoryResource
 # This must be preprocessor define because version is checked during compilation time.
 cppcoreguidelines-macro-usage:src/zserio/CppRuntimeVersion.h:8
 
+# These must be preprocessor defines because they allow to set the default read limits for a whole build.
+cppcoreguidelines-macro-usage:src/zserio/ReadLimits.h
+
 # This is necessary for implementation of low level implementation of AnyHolder to mimic standard C++17 'any'
 # abstraction.
 cppcoreguidelines-pro-type-union-access:src/zserio/AnyHolder.h
@@ -94,7 +97,7 @@ cppcoreguidelines-pro-type-reinterpret-cast:src/zserio/ValidationSqliteUtil.h:10
 fuchsia-multiple-inheritance:src/zserio/Reflectable.h:2026
 
 # Strong type class wrapper should use implicit conversion.
-google-explicit-constructor:src/zserio/BitStreamReader.h:43
+google-explicit-constructor:src/zserio/BitStreamReader.h:44
 
 # This is necessary for implementation of low level implementation to mimic standard C++17 abstractions.
 google-explicit-constructor:src/zserio/OptionalHolder.h:231

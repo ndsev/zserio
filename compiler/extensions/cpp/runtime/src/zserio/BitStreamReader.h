@@ -6,6 +6,7 @@
 #include <string>
 
 #include "zserio/BitBuffer.h"
+#include "zserio/ReadLimits.h"
 #include "zserio/RebindAlloc.h"
 #include "zserio/Span.h"
 #include "zserio/String.h"
@@ -68,9 +69,11 @@ public:
          *
          * \param readBuffer Span to the buffer to read.
          * \param readBufferBitSize Size of the buffer in bits.
+         * \param maxArrayPrealloc Maximum initial array allocation in bytes.
+         * \param readLimits Limits which bound the memory created while reading.
          */
-        explicit ReaderContext(
-                Span<const uint8_t> readBuffer, size_t readBufferBitSize, size_t maxArrayPrealloc);
+        explicit ReaderContext(Span<const uint8_t> readBuffer, size_t readBufferBitSize,
+                size_t maxArrayPrealloc, const ReadLimits& readLimits = ReadLimits());
 
         /**
          * Destructor.
@@ -99,6 +102,9 @@ public:
         BitPosType bitIndex; /**< Current bit index. */
 
         const size_t maxArrayPreallocation; /**< Maximum initial array allocation. */
+
+        const uint64_t memoryLimit; /**< Memory limit in bytes for all arrays read by this reader. */
+        uint64_t memoryUsed; /**< Memory in bytes charged against the memory limit so far. */
     };
 
     /**
@@ -107,17 +113,20 @@ public:
      * \param buffer Pointer to the buffer to read.
      * \param bufferByteSize Size of the buffer in bytes.
      * \param maxArrayPrealloc Maximum preallocation for arrays.
+     * \param readLimits Limits which bound the memory created while reading.
      */
-    explicit BitStreamReader(
-            const uint8_t* buffer, size_t bufferByteSize, ArrayPreallocation maxArrayPrealloc = {});
+    explicit BitStreamReader(const uint8_t* buffer, size_t bufferByteSize,
+            ArrayPreallocation maxArrayPrealloc = {}, const ReadLimits& readLimits = ReadLimits());
 
     /**
      * Constructor from buffer passed as a Span.
      *
      * \param buffer Buffer to read.
      * \param maxArrayPrealloc Maximum preallocation for arrays.
+     * \param readLimits Limits which bound the memory created while reading.
      */
-    explicit BitStreamReader(Span<const uint8_t> buffer, ArrayPreallocation maxArrayPrealloc = {});
+    explicit BitStreamReader(Span<const uint8_t> buffer, ArrayPreallocation maxArrayPrealloc = {},
+            const ReadLimits& readLimits = ReadLimits());
 
     /**
      * Constructor from buffer passed as a Span with exact bit size.
@@ -125,9 +134,10 @@ public:
      * \param buffer Buffer to read.
      * \param bufferBitSize Size of the buffer in bits.
      * \param maxArrayPrealloc Maximum preallocation for arrays.
+     * \param readLimits Limits which bound the memory created while reading.
      */
-    explicit BitStreamReader(
-            Span<const uint8_t> buffer, size_t bufferBitSize, ArrayPreallocation maxArrayPrealloc = {});
+    explicit BitStreamReader(Span<const uint8_t> buffer, size_t bufferBitSize,
+            ArrayPreallocation maxArrayPrealloc = {}, const ReadLimits& readLimits = ReadLimits());
 
     /**
      * Constructor from raw buffer with exact bit size.
@@ -135,19 +145,22 @@ public:
      * \param buffer Pointer to buffer to read.
      * \param bufferBitSize Size of the buffer in bits.
      * \param maxArrayPrealloc Maximum preallocation for arrays.
+     * \param readLimits Limits which bound the memory created while reading.
      */
-    explicit BitStreamReader(
-            const uint8_t* buffer, size_t bufferBitSize, BitsTag, ArrayPreallocation maxArrayPrealloc = {});
+    explicit BitStreamReader(const uint8_t* buffer, size_t bufferBitSize, BitsTag,
+            ArrayPreallocation maxArrayPrealloc = {}, const ReadLimits& readLimits = ReadLimits());
 
     /**
      * Constructor from bit buffer.
      *
      * \param bitBuffer Bit buffer to read from.
      * \param maxArrayPrealloc Maximum preallocation for arrays.
+     * \param readLimits Limits which bound the memory created while reading.
      */
     template <typename ALLOC>
-    explicit BitStreamReader(const BasicBitBuffer<ALLOC>& bitBuffer, ArrayPreallocation maxArrayPrealloc = {}) :
-            BitStreamReader(bitBuffer.getData(), bitBuffer.getBitSize(), maxArrayPrealloc)
+    explicit BitStreamReader(const BasicBitBuffer<ALLOC>& bitBuffer, ArrayPreallocation maxArrayPrealloc = {},
+            const ReadLimits& readLimits = ReadLimits()) :
+            BitStreamReader(bitBuffer.getData(), bitBuffer.getBitSize(), maxArrayPrealloc, readLimits)
     {}
 
     /**
@@ -446,6 +459,38 @@ public:
     {
         return m_context.maxArrayPreallocation;
     }
+
+    /**
+     * Gets the memory limit in bytes for all arrays read by this reader.
+     *
+     * \return Memory limit, ReadLimits::UNLIMITED when the limit is switched off.
+     */
+    uint64_t getMemoryLimit() const
+    {
+        return m_context.memoryLimit;
+    }
+
+    /**
+     * Gets the memory in bytes charged against the memory limit so far.
+     *
+     * \return Charged memory.
+     */
+    uint64_t getMemoryUsed() const
+    {
+        return m_context.memoryUsed;
+    }
+
+    /**
+     * Charges the memory an array read will create against the memory limit.
+     *
+     * Called once per array, before its first element is created.
+     *
+     * \param numElements Number of array elements.
+     * \param elementSize Size of one array element in memory in bytes.
+     *
+     * \throw CppRuntimeException When the charged memory would exceed the memory limit.
+     */
+    void chargeArrayMemory(size_t numElements, size_t elementSize);
 
 private:
     uint8_t readByte();
