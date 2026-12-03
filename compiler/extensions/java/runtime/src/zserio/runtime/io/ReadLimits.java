@@ -1,7 +1,7 @@
 package zserio.runtime.io;
 
 /**
- * Limits which bound the memory a single reader can create while reading data.
+ * Limits which bound the memory a single reader can create and the nesting depth it can read.
  * <p>
  * Each array read charges its number of elements multiplied by the size of one element in memory against
  * the memory limit, once, before its first element is created. A read which would exceed the limit throws
@@ -17,10 +17,17 @@ package zserio.runtime.io;
  * (minimum memory limit in bytes) and {@code zserio.readMemoryLimitFactor} (multiple of the read buffer size),
  * which are read once when this class is loaded. A value of 0 removes its part of the limit, when both values
  * are 0, the memory limit is switched off. A value which is not a non-negative integer is ignored.
+ * <p>
+ * Each read of a recursive field, a field whose type is the type that contains it, enters one nesting level
+ * and leaves it when that read ends. Such a field is an optional field, which counts when it is present, or an
+ * array, which counts also when it is empty. A read which would exceed the maximum depth throws IOException.
+ * By default, the maximum depth is 256 levels. This default can be set for the whole process by the system
+ * property {@code zserio.readMaxDepth}, which is read once when this class is loaded; a value of 0 switches the
+ * depth limit off. The JSON reader applies the same limit when it creates the value of a recursive field.
  */
 public final class ReadLimits
 {
-    /** Memory limit value which switches the limit off. */
+    /** Limit value which switches the limit off. */
     public static final long UNLIMITED = Long.MAX_VALUE;
 
     /** System property which sets the default minimum memory limit in bytes. */
@@ -29,11 +36,17 @@ public final class ReadLimits
     /** System property which sets the default memory limit factor for the read buffer size. */
     public static final String MEMORY_LIMIT_FACTOR_PROPERTY = "zserio.readMemoryLimitFactor";
 
+    /** System property which sets the default maximum nesting depth of recursive types. */
+    public static final String MAX_DEPTH_PROPERTY = "zserio.readMaxDepth";
+
     /** Built-in default minimum memory limit in bytes, used when the system property is not set. */
     public static final long BUILTIN_MEMORY_LIMIT_MIN = 64L * 1024 * 1024;
 
     /** Built-in default memory limit factor, used when the system property is not set. */
     public static final long BUILTIN_MEMORY_LIMIT_FACTOR = 1024;
+
+    /** Built-in default maximum nesting depth of recursive types, used when the system property is not set. */
+    public static final long BUILTIN_MAX_DEPTH = 256;
 
     /** Default minimum memory limit in bytes (see {@link #MEMORY_LIMIT_MIN_PROPERTY}). */
     public static final long DEFAULT_MEMORY_LIMIT_MIN =
@@ -43,6 +56,9 @@ public final class ReadLimits
     public static final long DEFAULT_MEMORY_LIMIT_FACTOR =
             readDefault(MEMORY_LIMIT_FACTOR_PROPERTY, BUILTIN_MEMORY_LIMIT_FACTOR);
 
+    /** Default maximum nesting depth of recursive types (see {@link #MAX_DEPTH_PROPERTY}). */
+    public static final long DEFAULT_MAX_DEPTH = readDefault(MAX_DEPTH_PROPERTY, BUILTIN_MAX_DEPTH);
+
     /**
      * Constructor which sets the default limits.
      */
@@ -50,6 +66,7 @@ public final class ReadLimits
     {
         memoryLimitMin = DEFAULT_MEMORY_LIMIT_MIN;
         memoryLimitFactor = DEFAULT_MEMORY_LIMIT_FACTOR;
+        maxDepth = DEFAULT_MAX_DEPTH;
     }
 
     /**
@@ -78,6 +95,31 @@ public final class ReadLimits
     public long getMemoryLimit(long bufferByteSize)
     {
         return calcMemoryLimit(memoryLimitMin, memoryLimitFactor, bufferByteSize);
+    }
+
+    /**
+     * Sets the maximum nesting depth of recursive types.
+     *
+     * @param maxDepth Maximum number of nesting levels. UNLIMITED or 0 switch the limit off.
+     *
+     * @throws IllegalArgumentException If the maximum depth is negative.
+     */
+    public void setMaxDepth(long maxDepth)
+    {
+        if (maxDepth < 0)
+            throw new IllegalArgumentException("ReadLimits: Maximum depth must not be negative!");
+
+        this.maxDepth = maxDepth;
+    }
+
+    /**
+     * Gets the maximum nesting depth of recursive types.
+     *
+     * @return Maximum number of nesting levels, UNLIMITED when the limit is switched off.
+     */
+    public long getMaxDepth()
+    {
+        return (maxDepth == 0) ? UNLIMITED : maxDepth;
     }
 
     /**
@@ -142,4 +184,5 @@ public final class ReadLimits
 
     private long memoryLimitMin;
     private long memoryLimitFactor;
+    private long maxDepth;
 }

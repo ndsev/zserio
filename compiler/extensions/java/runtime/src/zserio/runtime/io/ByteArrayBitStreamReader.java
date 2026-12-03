@@ -38,7 +38,7 @@ public class ByteArrayBitStreamReader extends ByteArrayBitStreamBase implements 
      *
      * @param bytes Array of bytes to construct from.
      * @param maxPreallocatedArraySize Maximum size of a preallocated array during reading.
-     * @param readLimits Limits which bound the memory created while reading.
+     * @param readLimits Limits which bound the memory created and the depth read while reading.
      */
     public ByteArrayBitStreamReader(final byte[] bytes, int maxPreallocatedArraySize, ReadLimits readLimits)
     {
@@ -47,6 +47,7 @@ public class ByteArrayBitStreamReader extends ByteArrayBitStreamBase implements 
         this.lastByteBits = 8;
         this.maxPreallocatedArraySize = maxPreallocatedArraySize;
         this.memoryLimit = readLimits.getMemoryLimit(bytes.length);
+        this.maxDepth = readLimits.getMaxDepth();
     }
 
     /**
@@ -75,7 +76,7 @@ public class ByteArrayBitStreamReader extends ByteArrayBitStreamBase implements 
      *
      * @param bitBuffer Bit buffer to construct from.
      * @param maxPreallocatedArraySize Maximum size of a preallocated array during reading.
-     * @param readLimits Limits which bound the memory created while reading.
+     * @param readLimits Limits which bound the memory created and the depth read while reading.
      */
     public ByteArrayBitStreamReader(
             final BitBuffer bitBuffer, int maxPreallocatedArraySize, ReadLimits readLimits)
@@ -85,6 +86,7 @@ public class ByteArrayBitStreamReader extends ByteArrayBitStreamBase implements 
         lastByteBits = lastBits == 0 ? 8 : lastBits;
         this.maxPreallocatedArraySize = maxPreallocatedArraySize;
         this.memoryLimit = readLimits.getMemoryLimit(buffer.length);
+        this.maxDepth = readLimits.getMaxDepth();
     }
 
     /**
@@ -117,7 +119,7 @@ public class ByteArrayBitStreamReader extends ByteArrayBitStreamBase implements 
      * @param bytes Array of bytes to construct from.
      * @param bitSize Size of the buffer in bits.
      * @param maxPreallocatedArraySize Maximum size of a preallocated array during reading.
-     * @param readLimits Limits which bound the memory created while reading.
+     * @param readLimits Limits which bound the memory created and the depth read while reading.
      */
     public ByteArrayBitStreamReader(
             final byte[] bytes, long bitSize, int maxPreallocatedArraySize, ReadLimits readLimits)
@@ -128,6 +130,7 @@ public class ByteArrayBitStreamReader extends ByteArrayBitStreamBase implements 
         lastByteBits = lastBits == 0 ? 8 : lastBits;
         this.maxPreallocatedArraySize = maxPreallocatedArraySize;
         this.memoryLimit = readLimits.getMemoryLimit(bytes.length);
+        this.maxDepth = readLimits.getMaxDepth();
     }
 
     @Override
@@ -738,6 +741,36 @@ public class ByteArrayBitStreamReader extends ByteArrayBitStreamBase implements 
     }
 
     @Override
+    public long getMaxDepth()
+    {
+        return maxDepth;
+    }
+
+    @Override
+    public long getDepth()
+    {
+        return depth;
+    }
+
+    @Override
+    public void enterRecursiveRead() throws IOException
+    {
+        if (depth >= maxDepth)
+        {
+            throw new IOException(
+                    "ByteArrayBitStreamReader: Depth limit exceeded while reading a recursive type!");
+        }
+
+        ++depth;
+    }
+
+    @Override
+    public void leaveRecursiveRead()
+    {
+        --depth;
+    }
+
+    @Override
     public void close() throws IOException
     {
         // nothing to do
@@ -952,4 +985,10 @@ public class ByteArrayBitStreamReader extends ByteArrayBitStreamBase implements 
 
     /** The memory in bytes charged against the memory limit so far. */
     private long memoryUsed = 0;
+
+    /** The maximum nesting depth of recursive types. */
+    private final long maxDepth;
+
+    /** The current nesting depth of recursive types. */
+    private long depth = 0;
 }
