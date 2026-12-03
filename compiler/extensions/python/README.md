@@ -37,6 +37,8 @@ For a **quick start** see the [Python Tutorial](https://github.com/ndsev/zserio-
 
 [Optimizations](#optimizations)
 
+[Read Limits](#read-limits)
+
 ## Supported Python Versions
 
 Zserio Python generator supports the Python 3.8, 3.9, 3.10, 3.11 and 3.12.
@@ -237,3 +239,27 @@ Such optimizations can be done because Zserio relays on the fact that the entire
 generation. Therefore, splitting schema into two parts and generating them independently cannot guarantee
 correct functionality. This can lead to a problem especially for templates, if a template is defined
 in one part and instantiated in the other.
+
+## Read Limits
+
+Each reader limits the memory that reading can create. Before the first element of a packed array is read,
+the reader charges the number of elements multiplied by 24 bytes (a reference in the list and a minimal object)
+against its memory limit. A read which would exceed the limit raises `zserio.PythonRuntimeException` with the
+message "BitStreamReader: Memory limit exceeded while reading an array!".
+
+By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer. It can be
+set by `zserio.ReadLimits`, which is accepted as the keyword argument `read_limits` by the
+`zserio.BitStreamReader` constructor, by `from_bitbuffer()` and `from_file()`, and by the
+[`zserio.serialization`](https://zserio.org/doc/runtime/latest/python/zserio.serialization.html) deserialize
+functions:
+
+```python
+read_limits = zserio.ReadLimits()
+read_limits.set_memory_limit(256 * 1024 * 1024)  # fixed limit in bytes
+# read_limits.set_memory_limit(zserio.ReadLimits.UNLIMITED)  # switches the limit off
+
+obj = zserio.deserialize(SomeZserioObject, bitbuffer, read_limits=read_limits)
+```
+
+Please note that the charged amount is an estimate, the memory really used can be higher. One reader charges
+every array it reads, also when the same data are read again after the bit position was set back.
