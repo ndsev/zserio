@@ -3,17 +3,19 @@
 namespace
 {
 
-// converts python read limits (zserio.ReadLimits or None) to C++ read limits for a buffer of the given size
+// converts python read limits (zserio.ReadLimits or None) to C++ read limits for a buffer of the given size,
+// the python limits are used for the defaults as well, so that both implementations honor the same settings
 zserio::ReadLimits toCppReadLimits(const py::object& optionalReadLimits, size_t bufferByteSize)
 {
+    const py::object pythonReadLimits = optionalReadLimits.is(py::none())
+            ? py::module_::import("zserio.readlimits").attr("ReadLimits")()
+            : optionalReadLimits;
+    const uint64_t memoryLimit = pythonReadLimits.attr("get_memory_limit")(bufferByteSize).cast<uint64_t>();
+
+    // a limit of 0 bytes (only the factor is set and the buffer is empty) must not switch the C++ limit off,
+    // 1 byte refuses every charge as 0 bytes does, because python charges at least 24 bytes per element
     zserio::ReadLimits readLimits;
-    if (!optionalReadLimits.is(py::none()))
-    {
-        // 0 never comes from the python limits, which return UNLIMITED when the limit is switched off
-        const uint64_t memoryLimit =
-                optionalReadLimits.attr("get_memory_limit")(bufferByteSize).cast<uint64_t>();
-        readLimits.setMemoryLimit(memoryLimit);
-    }
+    readLimits.setMemoryLimit(memoryLimit == 0 ? 1 : memoryLimit);
 
     return readLimits;
 }
