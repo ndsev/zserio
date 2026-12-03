@@ -3,6 +3,7 @@
 #include "test_object/std_allocator/CreatorEnum.h"
 #include "test_object/std_allocator/CreatorNested.h"
 #include "test_object/std_allocator/CreatorObject.h"
+#include "test_object/std_allocator/CreatorRecursive.h"
 #include "test_object/std_allocator/CreatorUnsignedEnum.h"
 #include "zserio/StringConvertUtil.h"
 #include "zserio/StringView.h"
@@ -13,6 +14,7 @@ using test_object::std_allocator::CreatorBitmask;
 using test_object::std_allocator::CreatorEnum;
 using test_object::std_allocator::CreatorNested;
 using test_object::std_allocator::CreatorObject;
+using test_object::std_allocator::CreatorRecursive;
 using test_object::std_allocator::CreatorUnsignedEnum;
 
 namespace zserio
@@ -399,6 +401,117 @@ TEST(ZserioTreeCreatorTest, createObjectFull)
     ASSERT_EQ(false, reflectable->getField("optionalBool")->getBool());
     ASSERT_TRUE(reflectable->getField("optionalNested"));
     ASSERT_EQ("optionalNested"_sv, reflectable->find("optionalNested.text")->getStringView());
+}
+
+namespace
+{
+
+// creates a chain of the given number of nested values, each one level deeper than its parent
+void createRecursiveLevels(ZserioTreeCreator& creator, size_t numLevels)
+{
+    for (size_t i = 0; i < numLevels; ++i)
+    {
+        creator.beginCompound("nested");
+        creator.setValue("value", static_cast<uint32_t>(i + 1));
+    }
+    for (size_t i = 0; i < numLevels; ++i)
+    {
+        creator.endCompound();
+    }
+}
+
+} // namespace
+
+TEST(ZserioTreeCreatorTest, createRecursiveObject)
+{
+    ReadLimits readLimits;
+    readLimits.setMaxDepth(3);
+    ZserioTreeCreator creator(CreatorRecursive::typeInfo(), std::allocator<uint8_t>(), readLimits);
+    creator.beginRoot();
+    creator.setValue("value", 0);
+    creator.beginCompound("nested");
+    creator.setValue("value", 1);
+    creator.beginCompound("nested");
+    creator.setValue("value", 2);
+    creator.beginArray("children");
+    creator.beginCompoundElement();
+    creator.setValue("value", 3);
+    creator.endCompoundElement();
+    creator.beginCompoundElement();
+    creator.setValue("value", 4);
+    creator.endCompoundElement();
+    creator.endArray();
+    creator.endCompound();
+    creator.endCompound();
+
+    // levels are left when their values are ended
+    creator.beginArray("children");
+    creator.beginCompoundElement();
+    creator.setValue("value", 5);
+    createRecursiveLevels(creator, 2);
+    creator.endCompoundElement();
+    creator.endArray();
+    IReflectablePtr reflectable = creator.endRoot();
+    ASSERT_TRUE(reflectable);
+
+    ASSERT_EQ(0, reflectable->getField("value")->getUInt32());
+    ASSERT_EQ(1, reflectable->find("nested.value")->getUInt32());
+    ASSERT_EQ(2, reflectable->find("nested.nested.value")->getUInt32());
+    IReflectableConstPtr children = reflectable->find("nested.nested.children");
+    ASSERT_EQ(2, children->size());
+    ASSERT_EQ(3, children->at(0)->getField("value")->getUInt32());
+    ASSERT_EQ(4, children->at(1)->getField("value")->getUInt32());
+    ASSERT_EQ(1, reflectable->getField("children")->size());
+    ASSERT_EQ(2, reflectable->getField("children")->at(0)->find("nested.nested.value")->getUInt32());
+}
+
+TEST(ZserioTreeCreatorTest, createRecursiveObjectDefaultMaxDepth)
+{
+    ZserioTreeCreator creator(CreatorRecursive::typeInfo());
+    creator.beginRoot();
+    createRecursiveLevels(creator, static_cast<size_t>(ReadLimits::DEFAULT_MAX_DEPTH));
+    IReflectablePtr reflectable = creator.endRoot();
+    ASSERT_TRUE(reflectable);
+}
+
+TEST(ZserioTreeCreatorTest, createRecursiveObjectUnlimited)
+{
+    ReadLimits readLimits;
+    readLimits.setMaxDepth(ReadLimits::UNLIMITED);
+    ZserioTreeCreator creator(CreatorRecursive::typeInfo(), std::allocator<uint8_t>(), readLimits);
+    creator.beginRoot();
+    createRecursiveLevels(creator, static_cast<size_t>(ReadLimits::DEFAULT_MAX_DEPTH) + 1);
+    IReflectablePtr reflectable = creator.endRoot();
+    ASSERT_TRUE(reflectable);
+}
+
+TEST(ZserioTreeCreatorTest, recursiveObjectMaxDepth)
+{
+    ReadLimits readLimits;
+    readLimits.setMaxDepth(2);
+    ZserioTreeCreator creator(CreatorRecursive::typeInfo(), std::allocator<uint8_t>(), readLimits);
+    creator.beginRoot();
+    creator.beginCompound("nested");
+    creator.beginCompound("nested");
+    try
+    {
+        creator.beginCompound("nested");
+        FAIL() << "Expected CppRuntimeException!";
+    }
+    catch (const CppRuntimeException& exception)
+    {
+        ASSERT_STREQ(
+                "ZserioTreeCreator: Depth limit exceeded while creating a recursive type!", exception.what());
+    }
+    ASSERT_THROW(creator.beginArray("children"), CppRuntimeException);
+
+    // the creator stays usable below the limit
+    creator.endCompound();
+    creator.beginArray("children");
+    creator.endArray();
+    creator.endCompound();
+    IReflectablePtr reflectable = creator.endRoot();
+    ASSERT_TRUE(reflectable);
 }
 
 TEST(ZserioTreeCreator, exceptionsBeforeRoot)

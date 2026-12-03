@@ -38,6 +38,8 @@ set(TEST_OBJECT_SRCS
     test_object/polymorphic_allocator/CreatorNested.h
     test_object/polymorphic_allocator/CreatorObject.cpp
     test_object/polymorphic_allocator/CreatorObject.h
+    test_object/polymorphic_allocator/CreatorRecursive.cpp
+    test_object/polymorphic_allocator/CreatorRecursive.h
     test_object/polymorphic_allocator/CreatorUnsignedEnum.cpp
     test_object/polymorphic_allocator/CreatorUnsignedEnum.h
     test_object/polymorphic_allocator/DebugStringObject.cpp
@@ -95,6 +97,8 @@ set(TEST_OBJECT_SRCS
     test_object/std_allocator/CreatorNested.h
     test_object/std_allocator/CreatorObject.cpp
     test_object/std_allocator/CreatorObject.h
+    test_object/std_allocator/CreatorRecursive.cpp
+    test_object/std_allocator/CreatorRecursive.h
     test_object/std_allocator/CreatorUnsignedEnum.cpp
     test_object/std_allocator/CreatorUnsignedEnum.h
     test_object/std_allocator/DebugStringObject.cpp
