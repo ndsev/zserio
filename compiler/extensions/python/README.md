@@ -261,5 +261,17 @@ read_limits.set_memory_limit(256 * 1024 * 1024)  # fixed limit in bytes
 obj = zserio.deserialize(SomeZserioObject, bitbuffer, read_limits=read_limits)
 ```
 
+The defaults can be set for the whole process by the following environment variables, which are read once
+when `zserio` is imported. They apply to readers which the generated code creates itself (SQLite tables,
+services and pubsub) as well:
+
+| Environment variable | Default | Meaning |
+| -------------------- | ------- | ------- |
+| `ZSERIO_READ_MEMORY_LIMIT_MIN` | `67108864` | Minimum memory limit in bytes |
+| `ZSERIO_READ_MEMORY_LIMIT_FACTOR` | `1024` | Memory limit as a multiple of the read buffer size |
+
+A value of 0 removes its part of the limit; when both values are 0, the memory limit is switched off. A value
+which is not a non-negative integer is ignored.
+
 Please note that the charged amount is an estimate, the memory really used can be higher. One reader charges
 every array it reads, also when the same data are read again after the bit position was set back.
