@@ -2,6 +2,8 @@
 The module implements limits which bound the memory a single reader can create while reading data.
 """
 
+import os
+
 from zserio.exception import PythonRuntimeException
 
 ARRAY_ELEMENT_SIZE = 24
@@ -23,17 +25,33 @@ class ReadLimits:
     The amount charged only grows within one reader. Reading the same data again after the bit position was
     set back charges it again.
 
-    By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer.
+    By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer. These
+    defaults can be set for the whole process by the environment variables ``ZSERIO_READ_MEMORY_LIMIT_MIN``
+    (minimum memory limit in bytes) and ``ZSERIO_READ_MEMORY_LIMIT_FACTOR`` (multiple of the read buffer size),
+    which are read once when this module is imported. A value of 0 removes its part of the limit, when both
+    values are 0, the memory limit is switched off. A value which is not a non-negative integer is ignored.
     """
 
     UNLIMITED = (1 << 64) - 1
     """Memory limit value which switches the limit off."""
 
-    DEFAULT_MEMORY_LIMIT_MIN = 64 * 1024 * 1024
-    """Default minimum memory limit in bytes."""
+    MEMORY_LIMIT_MIN_ENV = "ZSERIO_READ_MEMORY_LIMIT_MIN"
+    """Environment variable which sets the default minimum memory limit in bytes."""
 
-    DEFAULT_MEMORY_LIMIT_FACTOR = 1024
-    """Default memory limit factor for the read buffer size."""
+    MEMORY_LIMIT_FACTOR_ENV = "ZSERIO_READ_MEMORY_LIMIT_FACTOR"
+    """Environment variable which sets the default memory limit factor for the read buffer size."""
+
+    BUILTIN_MEMORY_LIMIT_MIN = 64 * 1024 * 1024
+    """Built-in default minimum memory limit in bytes, used when the environment variable is not set."""
+
+    BUILTIN_MEMORY_LIMIT_FACTOR = 1024
+    """Built-in default memory limit factor, used when the environment variable is not set."""
+
+    DEFAULT_MEMORY_LIMIT_MIN = BUILTIN_MEMORY_LIMIT_MIN
+    """Default minimum memory limit in bytes (see :obj:`MEMORY_LIMIT_MIN_ENV`)."""
+
+    DEFAULT_MEMORY_LIMIT_FACTOR = BUILTIN_MEMORY_LIMIT_FACTOR
+    """Default memory limit factor for the read buffer size (see :obj:`MEMORY_LIMIT_FACTOR_ENV`)."""
 
     def __init__(self) -> None:
         """
@@ -85,3 +103,36 @@ def calc_memory_limit(memory_limit_min: int, memory_limit_factor: int, buffer_by
     relative_limit = min(buffer_byte_size * memory_limit_factor, ReadLimits.UNLIMITED)
 
     return max(relative_limit, memory_limit_min)
+
+
+def read_default(env_name: str, builtin_value: int) -> int:
+    """
+    Reads a default value from an environment variable.
+
+    :param env_name: Name of the environment variable.
+    :param builtin_value: Value to use when the variable is not set or is not a non-negative integer
+                          within UNLIMITED.
+    :returns: Default value.
+    """
+
+    value = os.environ.get(env_name)
+    if value is None:
+        return builtin_value
+
+    try:
+        parsed_value = int(value.strip())
+    except ValueError:
+        return builtin_value
+
+    if parsed_value < 0 or parsed_value > ReadLimits.UNLIMITED:
+        return builtin_value
+
+    return parsed_value
+
+
+ReadLimits.DEFAULT_MEMORY_LIMIT_MIN = read_default(
+    ReadLimits.MEMORY_LIMIT_MIN_ENV, ReadLimits.BUILTIN_MEMORY_LIMIT_MIN
+)
+ReadLimits.DEFAULT_MEMORY_LIMIT_FACTOR = read_default(
+    ReadLimits.MEMORY_LIMIT_FACTOR_ENV, ReadLimits.BUILTIN_MEMORY_LIMIT_FACTOR
+)
