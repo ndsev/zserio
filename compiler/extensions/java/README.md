@@ -227,15 +227,23 @@ to choose a suitable limit for your application!
 
 ### Read Limits
 
-Each reader limits the memory that reading can create. Before the first element of any array is read,
-the reader charges the number of elements multiplied by the size of one element in memory against its memory
-limit. The size of one element is the width of a primitive element, 8 bytes for an element of an enum type
-and 24 bytes for any other object element. A read which would exceed the limit throws `IOException` with
-the message "ByteArrayBitStreamReader: Memory limit exceeded while reading an array!"
-(`zserio.runtime.ZserioError` from the `SerializeUtil` methods).
+Each reader limits the memory that reading can create and the nesting depth of recursive types that it reads.
 
-By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer. It can be
-set by `zserio.runtime.io.ReadLimits`, which is accepted by the
+Before the first element of any array is read, the reader charges the number of elements multiplied by the size
+of one element in memory against its memory limit. The size of one element is the width of a primitive element,
+8 bytes for an element of an enum type and 24 bytes for any other object element. A read which would exceed the
+limit throws `IOException` with the message "ByteArrayBitStreamReader: Memory limit exceeded while reading an
+array!" (`zserio.runtime.ZserioError` from the `SerializeUtil` methods).
+
+A type is recursive when it contains a field of its own type; such a field is optional or an array. The
+generated code reads such data by nested calls, one per level, which use the stack. Each read of a recursive
+field enters one nesting level, an optional field when it is present, an array also when it is empty. A read
+which would exceed the maximum depth throws `IOException` with the message
+"ByteArrayBitStreamReader: Depth limit exceeded while reading a recursive type!" (`zserio.runtime.ZserioError`
+from the `SerializeUtil` methods). Schemas without recursive types are not affected.
+
+By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer and the
+maximum depth is 256 levels. Both can be set by `zserio.runtime.io.ReadLimits`, which is accepted by the
 [`zserio.runtime.io.ByteArrayBitStreamReader`](https://zserio.org/doc/runtime/latest/java/zserio/runtime/io/ByteArrayBitStreamReader.html)
 constructors after the maximum preallocated array size and by the
 [`zserio.runtime.io.SerializeUtil.deserialize`](https://zserio.org/doc/runtime/latest/java/zserio/runtime/io/SerializeUtil.html)
@@ -245,6 +253,8 @@ methods:
 final ReadLimits readLimits = new ReadLimits();
 readLimits.setMemoryLimit(256L * 1024 * 1024); // fixed limit in bytes
 // readLimits.setMemoryLimit(ReadLimits.UNLIMITED); // switches the limit off
+readLimits.setMaxDepth(1024); // maximum nesting depth of recursive types
+// readLimits.setMaxDepth(ReadLimits.UNLIMITED); // switches the limit off
 
 final SomeZserioObject object = SerializeUtil.deserialize(SomeZserioObject.class, bitBuffer, readLimits);
 ```
@@ -257,9 +267,19 @@ and pubsub) as well:
 | --------------- | ------- | ------- |
 | `zserio.readMemoryLimitMin` | `67108864` | Minimum memory limit in bytes |
 | `zserio.readMemoryLimitFactor` | `1024` | Memory limit as a multiple of the read buffer size |
+| `zserio.readMaxDepth` | `256` | Maximum nesting depth of recursive types |
 
-A value of 0 removes its part of the limit; when both values are 0, the memory limit is switched off. A value
-which is not a non-negative integer is ignored.
+A value of 0 removes its part of the memory limit; when both memory values are 0, the memory limit is switched
+off. A maximum depth of 0 switches the depth limit off. A value which is not a non-negative integer is ignored.
 
 Please note that the charged amount is an estimate, the memory really used can be higher. One reader charges
 every array it reads, also when the same data are read again after the bit position was set back.
+
+The JSON reader applies the same maximum depth when it creates the value of a recursive field;
+`zserio.runtime.json.JsonReader` and `zserio.runtime.creator.ZserioTreeCreator` accept `ReadLimits` as a
+constructor argument. A JSON input which is nested deeper throws `zserio.runtime.ZserioError` with the message
+"ZserioTreeCreator: Depth limit exceeded while creating a recursive type!".
+
+Measured with small test schemas (Java 11 on arm64), one level of a recursive type needed up to 1052 bytes of
+stack before the code was compiled by the JIT compiler, so 256 levels need up to about 270 KB. A larger maximum
+depth needs a larger thread stack (`-Xss` or the stack size argument of `Thread`).
