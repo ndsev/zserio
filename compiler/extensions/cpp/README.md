@@ -48,6 +48,8 @@ For a **quick start** see the [C++ Tutorial](https://github.com/ndsev/zserio-tut
 
 &nbsp; &nbsp; &nbsp; &nbsp; [Out of Memory Allocation Errors](#out-of-memory-allocation-errors)
 
+&nbsp; &nbsp; &nbsp; &nbsp; [Read Limits](#read-limits)
+
 [Compatibility Check](#compatibility-check)
 
 [Optimizations](#optimizations)
@@ -416,6 +418,7 @@ a `zserio::CppRuntimeException` during parsing of binary data:
 | `BitStreamReader.cpp` | `readBytes()` | "BitStreamReader: Byte array size exceeds available buffer!" | Throws when the stored byte array size is greater than remaining bits in the stream. |
 | `BitStreamReader.cpp` | `readBitBiffer()` | "BitStreamReader: Bit buffer size exceeds available buffer!" | Throws when the stored bit buffer size is greater than remaining bits in the stream. |
 | `BitStreamReader.cpp` | `readString()` | "BitStreamReader: String size exceeds available buffer!" | Throws when the stored string size is greater than remaining bits in the stream. |
+| `BitStreamReader.cpp` | `chargeArrayMemory()` | "BitStreamReader: Memory limit exceeded while reading an array!" | Throws when reading an array would create more memory than the memory limit of the reader allows. See [Read Limits](#read-limits). |
 | `OptionalHolder.h` | `throwNonPresentException()` | "Trying to access value of non-present optional field!" | Throws if optional value is not present during access. This could happen only in case of data inconsistency when optional field is not present in the stream and there is a reference to it in some expression. |
 | Generated Sources | Object read constructor | "Read: Wrong offset for field [COMPOUND_NAME].[FIELD_NAME]: [STREAM_BYTE_POSITION] != [OFFSET_VALUE]!" | Throws in case of wrong offset. This could happen only in case of data inconsistency when offset value stored in the stream is wrong. |
 | Generated Sources | Object read constructor | "Read: Constraint violated at [COMPOUND_NAME].[FIELD_NAME]!" | Throws in case of wrong constraint. This could happen only in case of data inconsistency when some constraint is violated. |
@@ -441,6 +444,45 @@ Earlier Zserio versions (up to and including version 2.18.0) did not include thi
 set to 128KB by default to ensure protection in all cases. If stored array elements exceed this limit the array
 will be reallocated but this can have an effect on the overall performance, so please don't forget to choose
 a suitable limit for your application!
+
+### Read Limits
+
+Each reader limits the memory that reading can create. Before the first element of a packed array is read,
+the reader charges the number of elements multiplied by the size of one element in memory against its memory
+limit. A read which would exceed the limit throws `zserio::CppRuntimeException` with the message
+"BitStreamReader: Memory limit exceeded while reading an array!".
+
+By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer. It can be
+set by
+[`zserio::ReadLimits`](https://zserio.org/doc/runtime/latest/cpp/classzserio_1_1ReadLimits.html), which is
+accepted by the
+[`zserio::BitStreamReader`](https://zserio.org/doc/runtime/latest/cpp/classzserio_1_1BitStreamReader.html)
+constructors after `zserio::ArrayPreallocation` and by the
+[`zserio::deserialize()`](https://zserio.org/doc/runtime/latest/cpp/SerializeUtil_8h.html) methods:
+
+```cpp
+zserio::ReadLimits readLimits;
+readLimits.setMemoryLimit(256 * 1024 * 1024); // fixed limit in bytes
+// readLimits.setMemoryLimit(zserio::ReadLimits::UNLIMITED); // switches the limit off
+
+zserio::BitStreamReader reader(buffer, zserio::ArrayPreallocation(), readLimits);
+auto object = zserio::deserialize<SomeZserioObject>(bitBuffer, readLimits);
+```
+
+The defaults can be set for a whole build by the following definitions. They must be the same in all
+translation units of the build, the zserio runtime library included, because readers which the generated
+code creates itself (SQLite tables, services and pubsub) use them as well:
+
+| Definition | Default | Meaning |
+| ---------- | ------- | ------- |
+| `ZSERIO_READ_MEMORY_LIMIT_MIN` | `64 * 1024 * 1024` | Minimum memory limit in bytes |
+| `ZSERIO_READ_MEMORY_LIMIT_FACTOR` | `1024` | Memory limit as a multiple of the read buffer size |
+
+A value of 0 removes its part of the limit; when both values are 0, the memory limit is switched off.
+
+Please note that the charged amount is an estimate. While an array grows, its old and its new memory exist
+at the same time, so the memory really used can be two to three times the charged amount. One reader charges
+every array it reads, also when the same data are read again after the bit position was set back.
 
 ## Compatibility Check
 
