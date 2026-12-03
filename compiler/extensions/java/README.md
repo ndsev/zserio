@@ -36,6 +36,8 @@ For a **quick start** see the [Java Tutorial](https://github.com/ndsev/zserio-tu
 
 [Out of Memory Allocation Errors](#out-of-memory-allocation-errors)
 
+&nbsp; &nbsp; &nbsp; &nbsp; [Read Limits](#read-limits)
+
 ## Supported Java Versions
 
 Zserio Java generator supports the Java SE 8 (LTS), the Java SE 11 (LTS), the Java SE 17 (LTS) and the Java SE 21 (LTS).
@@ -222,3 +224,30 @@ Earlier Zserio versions (up to and including version 2.18.1) did not include thi
 set to 1024 elements by default to ensure protection in all cases. If stored array elements exceed this limit
 the array will be reallocated but this can have an effect on the overall performance, so please don't forget
 to choose a suitable limit for your application!
+
+### Read Limits
+
+Each reader limits the memory that reading can create. Before the first element of a packed array is read,
+the reader charges the number of elements multiplied by the size of one element in memory against its memory
+limit. The size of one element is the width of a primitive element, 8 bytes for an element of an enum type
+and 24 bytes for any other object element. A read which would exceed the limit throws `IOException` with
+the message "ByteArrayBitStreamReader: Memory limit exceeded while reading an array!"
+(`zserio.runtime.ZserioError` from the `SerializeUtil` methods).
+
+By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer. It can be
+set by `zserio.runtime.io.ReadLimits`, which is accepted by the
+[`zserio.runtime.io.ByteArrayBitStreamReader`](https://zserio.org/doc/runtime/latest/java/zserio/runtime/io/ByteArrayBitStreamReader.html)
+constructors after the maximum preallocated array size and by the
+[`zserio.runtime.io.SerializeUtil.deserialize`](https://zserio.org/doc/runtime/latest/java/zserio/runtime/io/SerializeUtil.html)
+methods:
+
+```java
+final ReadLimits readLimits = new ReadLimits();
+readLimits.setMemoryLimit(256L * 1024 * 1024); // fixed limit in bytes
+// readLimits.setMemoryLimit(ReadLimits.UNLIMITED); // switches the limit off
+
+final SomeZserioObject object = SerializeUtil.deserialize(SomeZserioObject.class, bitBuffer, readLimits);
+```
+
+Please note that the charged amount is an estimate, the memory really used can be higher. One reader charges
+every array it reads, also when the same data are read again after the bit position was set back.
