@@ -12,6 +12,7 @@ from zserio.serialization import (
 )
 from zserio.bitbuffer import BitBuffer
 from zserio.exception import PythonRuntimeException
+from zserio.readlimits import ReadLimits
 
 
 class SerializationTest(unittest.TestCase):
@@ -132,4 +133,30 @@ class SerializationTest(unittest.TestCase):
         filename = "SerializationTest.bin"
         serialize_to_file(serialize_object, filename)
         read_serialize_object = deserialize_from_file(SerializeObject, filename)
+        self.assertEqual(serialize_object, read_serialize_object)
+
+    def test_deserialize_with_read_limits(self):
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(1024)
+        param = 0x12
+        buffer = b"\x01\xDE\xAD\xCA\xFE"
+
+        bitbuffer = BitBuffer(buffer, 40)
+        serialize_nested = deserialize(SerializeNested, bitbuffer, param)
+        self.assertEqual(
+            serialize_nested, deserialize(SerializeNested, bitbuffer, param, read_limits=read_limits)
+        )
+        self.assertEqual(
+            serialize_nested, deserialize_from_bytes(SerializeNested, buffer, param, read_limits=read_limits)
+        )
+
+    def test_to_file_from_file_with_read_limits(self):
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(1024)
+        param = 0x12
+        serialize_nested = SerializeNested(param, 0, 0xDEADCAFE)
+        serialize_object = SerializeObject(param, serialize_nested)
+        filename = "SerializationReadLimitsTest.bin"
+        serialize_to_file(serialize_object, filename)
+        read_serialize_object = deserialize_from_file(SerializeObject, filename, read_limits=read_limits)
         self.assertEqual(serialize_object, read_serialize_object)
