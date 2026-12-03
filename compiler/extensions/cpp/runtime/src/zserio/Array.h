@@ -1041,6 +1041,7 @@ private:
     {
         const size_t readLength = readArrayLength(owner, in, arrayLength);
         checkReadArraySize(owner, in, readLength);
+        in.chargeArrayMemory(readLength, sizeof(typename RawArray::value_type));
 
         size_t reserve = readLength;
         if (reserve * static_cast<uint64_t>(sizeof(typename RawArray::value_type)) >
