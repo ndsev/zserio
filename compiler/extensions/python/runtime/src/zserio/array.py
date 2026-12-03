@@ -34,6 +34,7 @@ from zserio.hashcode import (
     calc_hashcode_object_array,
 )
 from zserio.exception import PythonRuntimeException
+from zserio.readlimits import ARRAY_ELEMENT_SIZE
 
 
 class Array:
@@ -392,6 +393,8 @@ class Array:
             read_size = reader.read_varsize()
         else:
             read_size = size
+
+        reader.charge_array_memory(read_size, ARRAY_ELEMENT_SIZE)
 
         if read_size > 0:
             context = self._packed_array_traits.create_context()
