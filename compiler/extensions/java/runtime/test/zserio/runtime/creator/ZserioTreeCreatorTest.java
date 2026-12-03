@@ -10,10 +10,12 @@ import org.junit.jupiter.api.Test;
 
 import zserio.runtime.ZserioError;
 import zserio.runtime.io.BitBuffer;
+import zserio.runtime.io.ReadLimits;
 
 import test_object.CreatorBitmask;
 import test_object.CreatorEnum;
 import test_object.CreatorObject;
+import test_object.CreatorRecursive;
 
 public class ZserioTreeCreatorTest
 {
@@ -110,6 +112,92 @@ public class ZserioTreeCreatorTest
         assertEquals(4, creatorObject.getExternArray()[0].getBitSize());
         assertEquals(false, creatorObject.getOptionalBool());
         assertEquals("optionalNested", creatorObject.getOptionalNested().getText());
+    }
+
+    @Test
+    public void createRecursiveObject()
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(3);
+        final ZserioTreeCreator creator = new ZserioTreeCreator(CreatorRecursive.typeInfo(), readLimits);
+        creator.beginRoot();
+        creator.setValue("value", 0L);
+        creator.beginCompound("nested");
+        creator.setValue("value", 1L);
+        creator.beginCompound("nested");
+        creator.setValue("value", 2L);
+        creator.beginArray("children");
+        creator.beginCompoundElement();
+        creator.setValue("value", 3L);
+        creator.endCompoundElement();
+        creator.beginCompoundElement();
+        creator.setValue("value", 4L);
+        creator.endCompoundElement();
+        creator.endArray();
+        creator.endCompound();
+        creator.endCompound();
+
+        // levels are left when their values are ended
+        creator.beginArray("children");
+        creator.beginCompoundElement();
+        creator.setValue("value", 5L);
+        createRecursiveLevels(creator, 2);
+        creator.endCompoundElement();
+        creator.endArray();
+        final Object obj = creator.endRoot();
+        assertTrue(obj instanceof CreatorRecursive);
+        final CreatorRecursive recursive = (CreatorRecursive)obj;
+
+        assertEquals(0, recursive.getValue());
+        assertEquals(1, recursive.getNested().getValue());
+        assertEquals(2, recursive.getNested().getNested().getValue());
+        assertEquals(2, recursive.getNested().getNested().getChildren().length);
+        assertEquals(3, recursive.getNested().getNested().getChildren()[0].getValue());
+        assertEquals(4, recursive.getNested().getNested().getChildren()[1].getValue());
+        assertEquals(1, recursive.getChildren().length);
+        assertEquals(2, recursive.getChildren()[0].getNested().getNested().getValue());
+    }
+
+    @Test
+    public void createRecursiveObjectDefaultMaxDepth()
+    {
+        final ZserioTreeCreator creator = new ZserioTreeCreator(CreatorRecursive.typeInfo());
+        creator.beginRoot();
+        createRecursiveLevels(creator, (int)ReadLimits.DEFAULT_MAX_DEPTH);
+        assertTrue(creator.endRoot() instanceof CreatorRecursive);
+    }
+
+    @Test
+    public void createRecursiveObjectUnlimited()
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(ReadLimits.UNLIMITED);
+        final ZserioTreeCreator creator = new ZserioTreeCreator(CreatorRecursive.typeInfo(), readLimits);
+        creator.beginRoot();
+        createRecursiveLevels(creator, (int)ReadLimits.DEFAULT_MAX_DEPTH + 1);
+        assertTrue(creator.endRoot() instanceof CreatorRecursive);
+    }
+
+    @Test
+    public void recursiveObjectMaxDepth()
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(2);
+        final ZserioTreeCreator creator = new ZserioTreeCreator(CreatorRecursive.typeInfo(), readLimits);
+        creator.beginRoot();
+        creator.beginCompound("nested");
+        creator.beginCompound("nested");
+        final ZserioError exception = assertThrows(ZserioError.class, () -> creator.beginCompound("nested"));
+        assertEquals("ZserioTreeCreator: Depth limit exceeded while creating a recursive type!",
+                exception.getMessage());
+        assertThrows(ZserioError.class, () -> creator.beginArray("children"));
+
+        // the creator stays usable below the limit
+        creator.endCompound();
+        creator.beginArray("children");
+        creator.endArray();
+        creator.endCompound();
+        assertTrue(creator.endRoot() instanceof CreatorRecursive);
     }
 
     @Test
@@ -225,5 +313,17 @@ public class ZserioTreeCreatorTest
         assertThrows(ZserioError.class, () -> creator.setValue("nonexistent", 13));
         assertThrows(ZserioError.class, () -> creator.beginCompoundElement());
         assertThrows(ZserioError.class, () -> creator.addValueElement(13));
+    }
+
+    // creates a chain of the given number of nested values, each one level deeper than its parent
+    private static void createRecursiveLevels(ZserioTreeCreator creator, int numLevels)
+    {
+        for (int i = 0; i < numLevels; ++i)
+        {
+            creator.beginCompound("nested");
+            creator.setValue("value", (long)(i + 1));
+        }
+        for (int i = 0; i < numLevels; ++i)
+            creator.endCompound();
     }
 }

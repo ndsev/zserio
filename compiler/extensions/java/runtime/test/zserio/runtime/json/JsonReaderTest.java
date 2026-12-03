@@ -13,10 +13,12 @@ import org.junit.jupiter.api.Test;
 
 import zserio.runtime.ZserioError;
 import zserio.runtime.io.BitBuffer;
+import zserio.runtime.io.ReadLimits;
 
 import test_object.CreatorBitmask;
 import test_object.CreatorEnum;
 import test_object.CreatorObject;
+import test_object.CreatorRecursive;
 
 public class JsonReaderTest
 {
@@ -338,6 +340,62 @@ public class JsonReaderTest
         assertEquals("JsonParser:2:1: Unexpected token: VALUE ('value'), expecting KEY_SEPARATOR!",
                 exception.getMessage());
         jsonReader.close();
+    }
+
+    @Test
+    public void readRecursiveObject() throws IOException
+    {
+        // 2 nested objects and the array of the innermost one are 3 levels
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(3);
+        try (final JsonReader jsonReader = new JsonReader(new StringReader(makeRecursiveJson(2)), readLimits))
+        {
+            final Object obj = jsonReader.read(CreatorRecursive.typeInfo());
+            assertTrue(obj instanceof CreatorRecursive);
+            final CreatorRecursive recursive = (CreatorRecursive)obj;
+            assertEquals(0, recursive.getValue());
+            assertEquals(1, recursive.getNested().getValue());
+            assertEquals(2, recursive.getNested().getNested().getValue());
+            assertEquals(0, recursive.getNested().getNested().getChildren().length);
+        }
+    }
+
+    @Test
+    public void readRecursiveObjectDefaultMaxDepth() throws IOException
+    {
+        final int numLevels = (int)ReadLimits.DEFAULT_MAX_DEPTH - 1;
+        try (final JsonReader jsonReader = new JsonReader(new StringReader(makeRecursiveJson(numLevels))))
+        {
+            assertTrue(jsonReader.read(CreatorRecursive.typeInfo()) instanceof CreatorRecursive);
+        }
+    }
+
+    @Test
+    public void readRecursiveObjectUnlimited() throws IOException
+    {
+        final int numLevels = (int)ReadLimits.DEFAULT_MAX_DEPTH;
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(0);
+        try (final JsonReader jsonReader = new JsonReader(
+                     new StringReader(makeRecursiveJson(numLevels)), readLimits))
+        {
+            assertTrue(jsonReader.read(CreatorRecursive.typeInfo()) instanceof CreatorRecursive);
+        }
+    }
+
+    @Test
+    public void recursiveObjectMaxDepthException() throws IOException
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(2);
+        try (final JsonReader jsonReader = new JsonReader(new StringReader(makeRecursiveJson(2)), readLimits))
+        {
+            final ZserioError exception =
+                    assertThrows(ZserioError.class, () -> jsonReader.read(CreatorRecursive.typeInfo()));
+            assertEquals("ZserioTreeCreator: Depth limit exceeded while creating a recursive type! "
+                            + "(JsonParser:1:72)",
+                    exception.getMessage());
+        }
     }
 
     @Test
@@ -681,5 +739,18 @@ public class JsonReaderTest
                 assertThrows(ZserioError.class, () -> jsonReader.read(CreatorObject.typeInfo()));
         assertEquals(expectedMessage, exception.getMessage());
         jsonReader.close();
+    }
+
+    // JSON of a recursive object: a chain of the given number of nested objects, the innermost one with an
+    // array
+    private static String makeRecursiveJson(int numLevels)
+    {
+        final StringBuilder json = new StringBuilder();
+        for (int i = 0; i < numLevels; ++i)
+            json.append("{\"value\": ").append(i).append(", \"nested\": ");
+        json.append("{\"value\": ").append(numLevels).append(", \"children\": []}");
+        for (int i = 0; i < numLevels; ++i)
+            json.append("}");
+        return json.toString();
     }
 }
