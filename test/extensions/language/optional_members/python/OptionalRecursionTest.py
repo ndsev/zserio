@@ -2,6 +2,8 @@ import zserio
 
 import OptionalMembers
 
+from testutils import raisedRecursionLimit
+
 
 class OptionalRecursionTest(OptionalMembers.TestCase):
     def testConstructor(self):
@@ -185,6 +187,31 @@ class OptionalRecursionTest(OptionalMembers.TestCase):
         reader.bitposition = 0
         readBlock12 = self.api.Block.from_reader(reader, len(self.BLOCK1_DATA))
         self.assertEqual(block12, readBlock12)
+
+
+    def testReadMaxDepth(self):
+        # each nested block is one level
+        numNestedBlocks = 10
+        block = self._createBlockChain(numNestedBlocks + 1, self.BLOCK1_DATA)
+        bitBuffer = zserio.serialize(block)
+
+        readLimits = zserio.ReadLimits()
+        readLimits.set_max_depth(numNestedBlocks)
+        readBlock = zserio.deserialize(self.api.Block, bitBuffer, len(self.BLOCK1_DATA), read_limits=readLimits)
+        self.assertEqual(block, readBlock)
+
+        readLimits.set_max_depth(numNestedBlocks - 1)
+        with self.assertRaises(zserio.PythonRuntimeException) as context:
+            zserio.deserialize(self.api.Block, bitBuffer, len(self.BLOCK1_DATA), read_limits=readLimits)
+        self.assertEqual(
+            "BitStreamReader: Depth limit exceeded while reading a recursive type!", str(context.exception)
+        )
+
+    def testReadDefaultMaxDepth(self):
+        block = self._createBlockChain(zserio.ReadLimits.DEFAULT_MAX_DEPTH + 1, self.BLOCK1_DATA)
+        with raisedRecursionLimit():
+            bitBuffer = zserio.serialize(block)
+            self.assertEqual(block, zserio.deserialize(self.api.Block, bitBuffer, len(self.BLOCK1_DATA)))
 
     def _createEmptyBlock(self):
         return self.api.Block(0, None, 0, None)
