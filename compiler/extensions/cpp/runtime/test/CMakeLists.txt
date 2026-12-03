@@ -172,6 +172,7 @@ set(ZSERIO_CPP_RUNTIME_TEST_SRCS
     zserio/ParsingInfoTest.cpp
     zserio/PolymorphicAllocatorTest.cpp
     zserio/PubsubExceptionTest.cpp
+    zserio/ReadLimitsTest.cpp
     zserio/ReflectableTest.cpp
     zserio/ReflectableUtilTest.cpp
     zserio/SerializeUtilTest.cpp

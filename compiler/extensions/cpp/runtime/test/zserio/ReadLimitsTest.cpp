@@ -1,0 +1,91 @@
+#include <limits>
+
+#include "gtest/gtest.h"
+#include "zserio/ReadLimits.h"
+
+namespace zserio
+{
+
+TEST(ReadLimitsTest, defaultValues)
+{
+    ASSERT_EQ(UINT64_C(64) * 1024 * 1024, ReadLimits::DEFAULT_MEMORY_LIMIT_MIN);
+    ASSERT_EQ(UINT64_C(1024), ReadLimits::DEFAULT_MEMORY_LIMIT_FACTOR);
+    ASSERT_EQ(std::numeric_limits<uint64_t>::max(), ReadLimits::UNLIMITED);
+}
+
+TEST(ReadLimitsTest, defaultMemoryLimit)
+{
+    const ReadLimits readLimits;
+    const uint64_t minLimit = ReadLimits::DEFAULT_MEMORY_LIMIT_MIN;
+    const uint64_t factor = ReadLimits::DEFAULT_MEMORY_LIMIT_FACTOR;
+
+    ASSERT_EQ(minLimit, readLimits.getMemoryLimit(0));
+    ASSERT_EQ(minLimit, readLimits.getMemoryLimit(1));
+    ASSERT_EQ(minLimit, readLimits.getMemoryLimit(static_cast<size_t>(minLimit / factor)));
+    ASSERT_EQ(minLimit + factor, readLimits.getMemoryLimit(static_cast<size_t>(minLimit / factor + 1)));
+    ASSERT_EQ(factor * 1024 * 1024, readLimits.getMemoryLimit(1024 * 1024));
+}
+
+TEST(ReadLimitsTest, setMemoryLimit)
+{
+    ReadLimits readLimits;
+    readLimits.setMemoryLimit(1000);
+    ASSERT_EQ(1000, readLimits.getMemoryLimit(0));
+    ASSERT_EQ(1000, readLimits.getMemoryLimit(1024 * 1024));
+
+    readLimits.setMemoryLimit(ReadLimits::UNLIMITED);
+    ASSERT_EQ(ReadLimits::UNLIMITED, readLimits.getMemoryLimit(0));
+    ASSERT_EQ(ReadLimits::UNLIMITED, readLimits.getMemoryLimit(1024 * 1024));
+
+    readLimits.setMemoryLimit(0);
+    ASSERT_EQ(ReadLimits::UNLIMITED, readLimits.getMemoryLimit(0));
+    ASSERT_EQ(ReadLimits::UNLIMITED, readLimits.getMemoryLimit(1024 * 1024));
+}
+
+TEST(ReadLimitsTest, copy)
+{
+    ReadLimits readLimits;
+    readLimits.setMemoryLimit(1000);
+    const ReadLimits readLimitsCopy(readLimits);
+    ASSERT_EQ(1000, readLimitsCopy.getMemoryLimit(1024 * 1024));
+
+    ReadLimits readLimitsAssigned;
+    readLimitsAssigned = readLimits;
+    ASSERT_EQ(1000, readLimitsAssigned.getMemoryLimit(1024 * 1024));
+}
+
+TEST(ReadLimitsTest, calcReadMemoryLimit)
+{
+    // both parts
+    ASSERT_EQ(100, detail::calcReadMemoryLimit(100, 10, 0));
+    ASSERT_EQ(100, detail::calcReadMemoryLimit(100, 10, 10));
+    ASSERT_EQ(110, detail::calcReadMemoryLimit(100, 10, 11));
+
+    // minimum only
+    ASSERT_EQ(100, detail::calcReadMemoryLimit(100, 0, 0));
+    ASSERT_EQ(100, detail::calcReadMemoryLimit(100, 0, 1024 * 1024));
+
+    // factor only
+    ASSERT_EQ(0, detail::calcReadMemoryLimit(0, 10, 0));
+    ASSERT_EQ(10240, detail::calcReadMemoryLimit(0, 10, 1024));
+
+    // switched off
+    ASSERT_EQ(std::numeric_limits<uint64_t>::max(), detail::calcReadMemoryLimit(0, 0, 0));
+    ASSERT_EQ(std::numeric_limits<uint64_t>::max(), detail::calcReadMemoryLimit(0, 0, 1024));
+
+    // saturation
+    const size_t maxSize = std::numeric_limits<size_t>::max();
+    ASSERT_EQ(std::numeric_limits<uint64_t>::max(),
+            detail::calcReadMemoryLimit(0, std::numeric_limits<uint64_t>::max(), 2));
+    ASSERT_EQ(static_cast<uint64_t>(maxSize), detail::calcReadMemoryLimit(0, 1, maxSize));
+    if (sizeof(size_t) == sizeof(uint64_t))
+    {
+        ASSERT_EQ(std::numeric_limits<uint64_t>::max(), detail::calcReadMemoryLimit(0, 2, maxSize));
+    }
+    else
+    {
+        ASSERT_EQ(static_cast<uint64_t>(maxSize) * 2, detail::calcReadMemoryLimit(0, 2, maxSize));
+    }
+}
+
+} // namespace zserio

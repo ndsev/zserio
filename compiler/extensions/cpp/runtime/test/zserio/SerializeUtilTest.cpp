@@ -607,4 +607,91 @@ TEST(SerializeUtilTest, serializeToFileFromFile)
     }
 }
 
+TEST(SerializeUtilTest, deserializeObjectWithReadLimits)
+{
+    ReadLimits readLimits;
+    readLimits.setMemoryLimit(1024);
+    const std::array<uint8_t, 6> buffer = {0x12, 0x02, 0xDE, 0xAD, 0xCA, 0xFE};
+
+    // bit buffer without allocator
+    {
+        const BitBuffer bitBuffer(buffer.data(), buffer.size() * 8);
+        const auto serializeObject = deserialize<test_object::std_allocator::SerializeObject>(bitBuffer);
+        const auto serializeObject1 =
+                deserialize<test_object::std_allocator::SerializeObject>(bitBuffer, readLimits);
+        ASSERT_EQ(serializeObject, serializeObject1);
+        const auto serializeObject2 = deserialize<test_object::std_allocator::SerializeObject>(
+                bitBuffer, ArrayPreallocation(1024), readLimits);
+        ASSERT_EQ(serializeObject, serializeObject2);
+    }
+
+    // bit buffer with polymorphic allocator
+    {
+        const pmr::PropagatingPolymorphicAllocator<> allocator;
+        const BasicBitBuffer<pmr::PropagatingPolymorphicAllocator<>> bitBuffer(
+                buffer.data(), buffer.size() * 8, allocator);
+        const auto serializeObject =
+                deserialize<test_object::polymorphic_allocator::SerializeObject>(bitBuffer, allocator);
+        const auto serializeObject1 = deserialize<test_object::polymorphic_allocator::SerializeObject>(
+                bitBuffer, readLimits, allocator);
+        ASSERT_EQ(serializeObject, serializeObject1);
+        const auto serializeObject2 = deserialize<test_object::polymorphic_allocator::SerializeObject>(
+                bitBuffer, ArrayPreallocation(1024), readLimits, allocator);
+        ASSERT_EQ(serializeObject, serializeObject2);
+    }
+
+    // bytes with std allocator
+    {
+        const std::allocator<uint8_t> allocator;
+        const vector<uint8_t> bytes(buffer.begin(), buffer.end(), allocator);
+        const auto serializeObject =
+                deserializeFromBytes<test_object::std_allocator::SerializeObject>(bytes, allocator);
+        const auto serializeObject1 =
+                deserializeFromBytes<test_object::std_allocator::SerializeObject>(bytes, readLimits, allocator);
+        ASSERT_EQ(serializeObject, serializeObject1);
+        const auto serializeObject2 = deserializeFromBytes<test_object::std_allocator::SerializeObject>(
+                bytes, ArrayPreallocation(1024), readLimits, allocator);
+        ASSERT_EQ(serializeObject, serializeObject2);
+    }
+
+    // file
+    {
+        const std::string fileName = "SerializationReadLimitsTest.bin";
+        test_object::std_allocator::SerializeNested serializeNested(0, 0xDEADCAFE);
+        test_object::std_allocator::SerializeObject serializeObject(0x12, serializeNested);
+        serializeToFile(serializeObject, fileName);
+        const auto readSerializeObject1 =
+                deserializeFromFile<test_object::std_allocator::SerializeObject>(fileName, readLimits);
+        ASSERT_EQ(serializeObject, readSerializeObject1);
+        const auto readSerializeObject2 = deserializeFromFile<test_object::std_allocator::SerializeObject>(
+                fileName, ArrayPreallocation(1024), readLimits);
+        ASSERT_EQ(serializeObject, readSerializeObject2);
+    }
+}
+
+TEST(SerializeUtilTest, deserializeParameterizedObjectWithReadLimits)
+{
+    ReadLimits readLimits;
+    readLimits.setMemoryLimit(1024);
+    const int8_t param = 0x12;
+    const std::array<uint8_t, 5> buffer = {0x01, 0xDE, 0xAD, 0xCA, 0xFE};
+
+    const BitBuffer bitBuffer(buffer.data(), buffer.size() * 8);
+    const auto serializeNested = deserialize<test_object::std_allocator::SerializeNested>(bitBuffer, param);
+    const auto serializeNested1 =
+            deserialize<test_object::std_allocator::SerializeNested>(bitBuffer, readLimits, param);
+    ASSERT_EQ(serializeNested, serializeNested1);
+    const auto serializeNested2 = deserialize<test_object::std_allocator::SerializeNested>(
+            bitBuffer, ArrayPreallocation(1024), readLimits, param);
+    ASSERT_EQ(serializeNested, serializeNested2);
+
+    const vector<uint8_t> bytes(buffer.begin(), buffer.end());
+    const auto serializeNested3 =
+            deserializeFromBytes<test_object::std_allocator::SerializeNested>(bytes, readLimits, param);
+    ASSERT_EQ(serializeNested, serializeNested3);
+    const auto serializeNested4 = deserializeFromBytes<test_object::std_allocator::SerializeNested>(
+            bytes, ArrayPreallocation(1024), readLimits, param);
+    ASSERT_EQ(serializeNested, serializeNested4);
+}
+
 } // namespace zserio

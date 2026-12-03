@@ -1,7 +1,10 @@
 #include <array>
 #include <cstring>
+#include <limits>
+#include <vector>
 
 #include "gtest/gtest.h"
+#include "zserio/BitBuffer.h"
 #include "zserio/BitStreamReader.h"
 #include "zserio/CppRuntimeException.h"
 
@@ -184,6 +187,100 @@ TEST_F(BitStreamReaderTest, invalidVarSize)
     ASSERT_THROW(reader.readString(), CppRuntimeException);
     reader.setBitPosition(0);
     ASSERT_THROW(reader.readBitBuffer(), CppRuntimeException);
+}
+
+TEST_F(BitStreamReaderTest, defaultMemoryLimit)
+{
+    ASSERT_EQ(ReadLimits().getMemoryLimit(m_byteBuffer.size()), m_reader.getMemoryLimit());
+    ASSERT_EQ(ReadLimits::DEFAULT_MEMORY_LIMIT_MIN, m_reader.getMemoryLimit());
+    ASSERT_EQ(0, m_reader.getMemoryUsed());
+
+    const size_t bigBufferSize = static_cast<size_t>(
+            ReadLimits::DEFAULT_MEMORY_LIMIT_MIN / ReadLimits::DEFAULT_MEMORY_LIMIT_FACTOR + 1);
+    const std::vector<uint8_t> bigBuffer(bigBufferSize);
+    BitStreamReader reader(bigBuffer.data(), bigBuffer.size());
+    ASSERT_EQ(ReadLimits::DEFAULT_MEMORY_LIMIT_FACTOR * bigBufferSize, reader.getMemoryLimit());
+}
+
+TEST_F(BitStreamReaderTest, constructorsWithReadLimits)
+{
+    ReadLimits readLimits;
+    readLimits.setMemoryLimit(1000);
+    const std::array<uint8_t, 3> data = {0xAE, 0xEA, 0x80};
+
+    {
+        BitStreamReader reader(data.data(), data.size(), ArrayPreallocation(), readLimits);
+        ASSERT_EQ(1000, reader.getMemoryLimit());
+        ASSERT_EQ(0xAEEA80, reader.readBits(24));
+    }
+    {
+        BitStreamReader reader(Span<const uint8_t>(data), ArrayPreallocation(), readLimits);
+        ASSERT_EQ(1000, reader.getMemoryLimit());
+        ASSERT_EQ(0xAEEA80, reader.readBits(24));
+    }
+    {
+        BitStreamReader reader(Span<const uint8_t>(data), 17, ArrayPreallocation(), readLimits);
+        ASSERT_EQ(1000, reader.getMemoryLimit());
+        ASSERT_EQ(17, reader.getBufferBitSize());
+    }
+    {
+        BitStreamReader reader(data.data(), 17, BitsTag(), ArrayPreallocation(), readLimits);
+        ASSERT_EQ(1000, reader.getMemoryLimit());
+        ASSERT_EQ(17, reader.getBufferBitSize());
+    }
+    {
+        const BitBuffer bitBuffer(data.data(), 17);
+        BitStreamReader reader(bitBuffer, ArrayPreallocation(1024), readLimits);
+        ASSERT_EQ(1000, reader.getMemoryLimit());
+        ASSERT_EQ(1024, reader.getMaxArrayPreallocation());
+        ASSERT_EQ(17, reader.getBufferBitSize());
+    }
+
+    readLimits.setMemoryLimit(ReadLimits::UNLIMITED);
+    BitStreamReader reader(data.data(), data.size(), ArrayPreallocation(), readLimits);
+    ASSERT_EQ(ReadLimits::UNLIMITED, reader.getMemoryLimit());
+}
+
+TEST_F(BitStreamReaderTest, chargeArrayMemory)
+{
+    ReadLimits readLimits;
+    readLimits.setMemoryLimit(100);
+    BitStreamReader reader(m_byteBuffer.data(), m_byteBuffer.size(), ArrayPreallocation(), readLimits);
+
+    reader.chargeArrayMemory(10, 4);
+    ASSERT_EQ(40, reader.getMemoryUsed());
+    reader.chargeArrayMemory(0, 4);
+    ASSERT_EQ(40, reader.getMemoryUsed());
+    reader.chargeArrayMemory(1000, 0);
+    ASSERT_EQ(40, reader.getMemoryUsed());
+    reader.chargeArrayMemory(15, 4);
+    ASSERT_EQ(100, reader.getMemoryUsed());
+
+    // the charge is not changed by setting the bit position back
+    reader.setBitPosition(0);
+    ASSERT_EQ(100, reader.getMemoryUsed());
+
+    try
+    {
+        reader.chargeArrayMemory(1, 1);
+        FAIL() << "Expected CppRuntimeException!";
+    }
+    catch (const CppRuntimeException& exception)
+    {
+        ASSERT_STREQ("BitStreamReader: Memory limit exceeded while reading an array!", exception.what());
+    }
+    ASSERT_EQ(100, reader.getMemoryUsed());
+}
+
+TEST_F(BitStreamReaderTest, chargeArrayMemoryUnlimited)
+{
+    ReadLimits readLimits;
+    readLimits.setMemoryLimit(ReadLimits::UNLIMITED);
+    BitStreamReader reader(m_byteBuffer.data(), m_byteBuffer.size(), ArrayPreallocation(), readLimits);
+
+    const size_t maxSize = std::numeric_limits<size_t>::max();
+    reader.chargeArrayMemory(maxSize, 1);
+    ASSERT_EQ(static_cast<uint64_t>(maxSize), reader.getMemoryUsed());
 }
 
 } // namespace zserio
