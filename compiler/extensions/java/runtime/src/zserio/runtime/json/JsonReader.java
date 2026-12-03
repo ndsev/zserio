@@ -13,6 +13,7 @@ import java.util.Stack;
 import zserio.runtime.ZserioError;
 import zserio.runtime.creator.ZserioTreeCreator;
 import zserio.runtime.io.BitBuffer;
+import zserio.runtime.io.ReadLimits;
 import zserio.runtime.typeinfo.ItemInfo;
 import zserio.runtime.typeinfo.JavaType;
 import zserio.runtime.typeinfo.TypeInfo;
@@ -29,8 +30,19 @@ public final class JsonReader implements AutoCloseable
      */
     public JsonReader(Reader reader)
     {
+        this(reader, new ReadLimits());
+    }
+
+    /**
+     * Constructor with read limits.
+     *
+     * @param reader Text stream to read.
+     * @param readLimits Limits which bound the nesting depth of recursive types.
+     */
+    public JsonReader(Reader reader, ReadLimits readLimits)
+    {
         this.reader = reader;
-        this.creatorAdapter = new CreatorAdapter();
+        this.creatorAdapter = new CreatorAdapter(readLimits);
         this.parser = new JsonParser(reader, creatorAdapter);
     }
 
@@ -343,9 +355,12 @@ public final class JsonReader implements AutoCloseable
     {
         /**
          * Constructor.
+         *
+         * @param readLimits Limits which bound the nesting depth of recursive types.
          */
-        public CreatorAdapter()
+        public CreatorAdapter(ReadLimits readLimits)
         {
+            this.readLimits = readLimits;
             creator = null;
             keyStack = new Stack<String>();
             object = null;
@@ -360,7 +375,7 @@ public final class JsonReader implements AutoCloseable
          */
         public void setType(TypeInfo typeInfo, Object... arguments)
         {
-            creator = new ZserioTreeCreator(typeInfo, arguments);
+            creator = new ZserioTreeCreator(typeInfo, readLimits, arguments);
             object = null;
         }
 
@@ -792,6 +807,7 @@ public final class JsonReader implements AutoCloseable
             }
         }
 
+        private final ReadLimits readLimits;
         private ZserioTreeCreator creator;
         private final Stack<String> keyStack;
         private Object object;

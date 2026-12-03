@@ -12,6 +12,7 @@ import java.util.Stack;
 import java.util.function.BiFunction;
 
 import zserio.runtime.ZserioError;
+import zserio.runtime.io.ReadLimits;
 import zserio.runtime.typeinfo.FieldInfo;
 import zserio.runtime.typeinfo.ParameterInfo;
 import zserio.runtime.typeinfo.TypeInfo;
@@ -21,6 +22,9 @@ import zserio.runtime.typeinfo.TypeInfoUtil;
  * Creator for zserio objects.
  *
  * It allows to build zserio object tree defined by the given type info (see -withTypeInfoCode).
+ *
+ * Each value of a recursive field, a field whose type is the type that contains it, enters one nesting level
+ * until it is ended. The maximum depth of ReadLimits applies.
  */
 public final class ZserioTreeCreator
 {
@@ -32,11 +36,24 @@ public final class ZserioTreeCreator
      */
     public ZserioTreeCreator(TypeInfo typeInfo, Object... arguments)
     {
+        this(typeInfo, new ReadLimits(), arguments);
+    }
+
+    /**
+     * Constructor with read limits.
+     *
+     * @param typeInfo Type info defining the tree.
+     * @param readLimits Limits which bound the nesting depth of recursive types.
+     * @param arguments Arguments of type which defines the tree.
+     */
+    public ZserioTreeCreator(TypeInfo typeInfo, ReadLimits readLimits, Object... arguments)
+    {
         this.rootTypeInfo = typeInfo;
         this.rootArguments = arguments;
         fieldInfoStack = new Stack<FieldInfo>();
         valueStack = new Stack<Object>();
         this.state = State.BEFORE_ROOT;
+        this.maxDepth = readLimits.getMaxDepth();
     }
 
     /**
@@ -84,6 +101,9 @@ public final class ZserioTreeCreator
                     "ZserioTreeCreator: Member '" + fieldInfo.getSchemaName() + "' is not an array!");
         }
 
+        if (isRecursive(parentTypeInfo, fieldInfo))
+            enterRecursiveField();
+
         fieldInfoStack.push(fieldInfo);
         valueStack.push(new ArrayList<Object>());
         state = State.IN_ARRAY;
@@ -102,6 +122,8 @@ public final class ZserioTreeCreator
         final Object array = createArray(fieldInfo, list);
 
         final TypeInfo parentTypeInfo = getTypeInfo();
+        if (isRecursive(parentTypeInfo, fieldInfo))
+            --depth;
         final Object parent = valueStack.peek();
         setField(parentTypeInfo, parent, fieldInfo, array);
         state = State.IN_COMPOUND;
@@ -128,6 +150,9 @@ public final class ZserioTreeCreator
                     "ZserioTreeCreator: Member '" + fieldInfo.getSchemaName() + "' is not a compound!");
         }
 
+        if (isRecursive(parentTypeInfo, fieldInfo))
+            enterRecursiveField();
+
         final Object compound = createObject(fieldInfo, valueStack.peek());
         fieldInfoStack.push(fieldInfo);
         valueStack.push(compound);
@@ -149,6 +174,8 @@ public final class ZserioTreeCreator
 
         final Object compound = valueStack.pop();
         final TypeInfo parentTypeInfo = getTypeInfo();
+        if (isRecursive(parentTypeInfo, fieldInfo))
+            --depth;
         final Object parent = valueStack.peek();
         setField(parentTypeInfo, parent, fieldInfo, compound);
     }
@@ -290,6 +317,20 @@ public final class ZserioTreeCreator
         return fieldInfoStack.empty() ? rootTypeInfo : fieldInfoStack.peek().getTypeInfo();
     }
 
+    private static boolean isRecursive(TypeInfo parentTypeInfo, FieldInfo fieldInfo)
+    {
+        // the field is recursive when its type is the type which contains it
+        return fieldInfo.getTypeInfo().getSchemaName().equals(parentTypeInfo.getSchemaName());
+    }
+
+    private void enterRecursiveField()
+    {
+        if (depth >= maxDepth)
+            throw new ZserioError("ZserioTreeCreator: Depth limit exceeded while creating a recursive type!");
+
+        ++depth;
+    }
+
     private static FieldInfo findFieldInfo(TypeInfo typeInfo, String fieldName)
     {
         final List<FieldInfo> fields = typeInfo.getFields();
@@ -426,6 +467,8 @@ public final class ZserioTreeCreator
     private final Object[] rootArguments;
     private final Stack<FieldInfo> fieldInfoStack;
     private final Stack<Object> valueStack;
+    private final long maxDepth;
+    private long depth = 0;
 
     private State state;
 };
