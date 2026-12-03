@@ -12,18 +12,36 @@ package zserio.runtime.io;
  * The amount charged only grows within one reader. Reading the same data again after the bit position was set
  * back charges it again.
  * <p>
- * By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer.
+ * By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer. These
+ * defaults can be set for the whole process by the system properties {@code zserio.readMemoryLimitMin}
+ * (minimum memory limit in bytes) and {@code zserio.readMemoryLimitFactor} (multiple of the read buffer size),
+ * which are read once when this class is loaded. A value of 0 removes its part of the limit, when both values
+ * are 0, the memory limit is switched off. A value which is not a non-negative integer is ignored.
  */
 public final class ReadLimits
 {
     /** Memory limit value which switches the limit off. */
     public static final long UNLIMITED = Long.MAX_VALUE;
 
-    /** Default minimum memory limit in bytes. */
-    public static final long DEFAULT_MEMORY_LIMIT_MIN = 64L * 1024 * 1024;
+    /** System property which sets the default minimum memory limit in bytes. */
+    public static final String MEMORY_LIMIT_MIN_PROPERTY = "zserio.readMemoryLimitMin";
 
-    /** Default memory limit factor for the read buffer size. */
-    public static final long DEFAULT_MEMORY_LIMIT_FACTOR = 1024;
+    /** System property which sets the default memory limit factor for the read buffer size. */
+    public static final String MEMORY_LIMIT_FACTOR_PROPERTY = "zserio.readMemoryLimitFactor";
+
+    /** Built-in default minimum memory limit in bytes, used when the system property is not set. */
+    public static final long BUILTIN_MEMORY_LIMIT_MIN = 64L * 1024 * 1024;
+
+    /** Built-in default memory limit factor, used when the system property is not set. */
+    public static final long BUILTIN_MEMORY_LIMIT_FACTOR = 1024;
+
+    /** Default minimum memory limit in bytes (see {@link #MEMORY_LIMIT_MIN_PROPERTY}). */
+    public static final long DEFAULT_MEMORY_LIMIT_MIN =
+            readDefault(MEMORY_LIMIT_MIN_PROPERTY, BUILTIN_MEMORY_LIMIT_MIN);
+
+    /** Default memory limit factor for the read buffer size (see {@link #MEMORY_LIMIT_FACTOR_PROPERTY}). */
+    public static final long DEFAULT_MEMORY_LIMIT_FACTOR =
+            readDefault(MEMORY_LIMIT_FACTOR_PROPERTY, BUILTIN_MEMORY_LIMIT_FACTOR);
 
     /**
      * Constructor which sets the default limits.
@@ -86,6 +104,40 @@ public final class ReadLimits
         }
 
         return Math.max(relativeLimit, memoryLimitMin);
+    }
+
+    /**
+     * Reads a default value from a system property.
+     *
+     * @param property Name of the system property.
+     * @param builtinValue Value to use when the property is not set or is not a non-negative integer.
+     *
+     * @return Default value.
+     */
+    static long readDefault(String property, long builtinValue)
+    {
+        final String value;
+        try
+        {
+            value = System.getProperty(property);
+        }
+        catch (SecurityException exception)
+        {
+            return builtinValue;
+        }
+
+        if (value == null)
+            return builtinValue;
+
+        try
+        {
+            final long parsedValue = Long.parseLong(value.trim());
+            return (parsedValue < 0) ? builtinValue : parsedValue;
+        }
+        catch (NumberFormatException exception)
+        {
+            return builtinValue;
+        }
     }
 
     private long memoryLimitMin;
