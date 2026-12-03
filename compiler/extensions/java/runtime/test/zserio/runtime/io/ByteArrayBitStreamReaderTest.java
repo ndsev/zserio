@@ -852,6 +852,98 @@ public class ByteArrayBitStreamReaderTest
         }
     }
 
+    @Test
+    public void defaultMemoryLimit() throws IOException
+    {
+        try (final BitStreamReader reader = new ByteArrayBitStreamReader(new byte[16]))
+        {
+            assertEquals(ReadLimits.DEFAULT_MEMORY_LIMIT_MIN, reader.getMemoryLimit());
+            assertEquals(0, reader.getMemoryUsed());
+        }
+
+        final int bigBufferSize =
+                (int)(ReadLimits.DEFAULT_MEMORY_LIMIT_MIN / ReadLimits.DEFAULT_MEMORY_LIMIT_FACTOR + 1);
+        try (final BitStreamReader reader = new ByteArrayBitStreamReader(new byte[bigBufferSize]))
+        {
+            assertEquals(ReadLimits.DEFAULT_MEMORY_LIMIT_FACTOR * bigBufferSize, reader.getMemoryLimit());
+        }
+    }
+
+    @Test
+    public void constructorsWithReadLimits() throws IOException
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMemoryLimit(1000);
+        final byte[] data = new byte[] {(byte)0xAE, (byte)0xEA, (byte)0x80};
+
+        try (final BitStreamReader reader = new ByteArrayBitStreamReader(data, 16, readLimits))
+        {
+            assertEquals(1000, reader.getMemoryLimit());
+            assertEquals(16, reader.getMaxPreallocatedArraySize());
+            assertEquals(0xAEEA80, reader.readBits(24));
+        }
+
+        try (final BitStreamReader reader = new ByteArrayBitStreamReader(data, 17, 16, readLimits))
+        {
+            assertEquals(1000, reader.getMemoryLimit());
+            assertEquals(17, reader.getBufferBitSize());
+        }
+
+        final BitBuffer bitBuffer = new BitBuffer(data, 17);
+        try (final BitStreamReader reader = new ByteArrayBitStreamReader(bitBuffer, 16, readLimits))
+        {
+            assertEquals(1000, reader.getMemoryLimit());
+            assertEquals(17, reader.getBufferBitSize());
+        }
+
+        readLimits.setMemoryLimit(ReadLimits.UNLIMITED);
+        try (final BitStreamReader reader = new ByteArrayBitStreamReader(data, 16, readLimits))
+        {
+            assertEquals(ReadLimits.UNLIMITED, reader.getMemoryLimit());
+        }
+    }
+
+    @Test
+    public void chargeArrayMemory() throws IOException
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMemoryLimit(100);
+        try (final BitStreamReader reader = new ByteArrayBitStreamReader(new byte[16], 16, readLimits))
+        {
+            reader.chargeArrayMemory(10, 4);
+            assertEquals(40, reader.getMemoryUsed());
+            reader.chargeArrayMemory(0, 4);
+            assertEquals(40, reader.getMemoryUsed());
+            reader.chargeArrayMemory(-1, 4);
+            assertEquals(40, reader.getMemoryUsed());
+            reader.chargeArrayMemory(1000, 0);
+            assertEquals(40, reader.getMemoryUsed());
+            reader.chargeArrayMemory(15, 4);
+            assertEquals(100, reader.getMemoryUsed());
+
+            // the charge is not changed by setting the bit position back
+            reader.setBitPosition(0);
+            assertEquals(100, reader.getMemoryUsed());
+
+            final IOException exception = assertThrows(IOException.class, () -> reader.chargeArrayMemory(1, 1));
+            assertEquals("ByteArrayBitStreamReader: Memory limit exceeded while reading an array!",
+                    exception.getMessage());
+            assertEquals(100, reader.getMemoryUsed());
+        }
+    }
+
+    @Test
+    public void chargeArrayMemoryUnlimited() throws IOException
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMemoryLimit(ReadLimits.UNLIMITED);
+        try (final BitStreamReader reader = new ByteArrayBitStreamReader(new byte[16], 16, readLimits))
+        {
+            reader.chargeArrayMemory(Integer.MAX_VALUE, Integer.MAX_VALUE);
+            assertEquals((long)Integer.MAX_VALUE * Integer.MAX_VALUE, reader.getMemoryUsed());
+        }
+    }
+
     private void writeReadTest(WriteReadTestable writeReadTest) throws IOException
     {
         try (final ByteArrayOutputStream outputStream = new ByteArrayOutputStream())

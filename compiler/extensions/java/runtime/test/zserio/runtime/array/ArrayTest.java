@@ -18,6 +18,7 @@ import zserio.runtime.io.BitBuffer;
 import zserio.runtime.io.BitStreamReader;
 import zserio.runtime.io.ByteArrayBitStreamReader;
 import zserio.runtime.io.ByteArrayBitStreamWriter;
+import zserio.runtime.io.ReadLimits;
 
 import test_object.ArrayBitmask;
 import test_object.ArrayEnum;
@@ -1331,6 +1332,7 @@ public class ArrayTest
                     final Array readArray = new Array(readRawArray, arrayTraits, ArrayType.NORMAL);
                     readArray.readPacked(reader, rawArray.size());
                     assertEquals(array, readArray);
+                    assertEquals((long)rawArray.size() * readRawArray.getElementSize(), reader.getMemoryUsed());
 
                     if (rawArray.size() > 0 && !equalElements)
                     {
@@ -1381,6 +1383,7 @@ public class ArrayTest
                     final Array readArray = new Array(readRawArray, arrayTraits, ArrayType.AUTO);
                     readArray.readPacked(reader);
                     assertEquals(array, readArray);
+                    assertEquals((long)rawArray.size() * readRawArray.getElementSize(), reader.getMemoryUsed());
                 }
             }
         }
@@ -1445,6 +1448,7 @@ public class ArrayTest
                             readRawArray, arrayTraits, ArrayType.NORMAL, offsetChecker, offsetInitializer);
                     readArray.readPacked(reader, rawArray.size());
                     assertEquals(array, readArray);
+                    assertEquals((long)rawArray.size() * readRawArray.getElementSize(), reader.getMemoryUsed());
 
                     if (rawArray.size() > 0 && !equalElements)
                     {
@@ -1498,6 +1502,7 @@ public class ArrayTest
                             readRawArray, arrayTraits, ArrayType.AUTO, offsetChecker, offsetInitializer);
                     readArray.readPacked(reader);
                     assertEquals(array, readArray);
+                    assertEquals((long)rawArray.size() * readRawArray.getElementSize(), reader.getMemoryUsed());
                 }
             }
         }
@@ -1509,6 +1514,156 @@ public class ArrayTest
             final Array emptyArray =
                     new Array(readRawArray, arrayTraits, ArrayType.AUTO, offsetChecker, offsetInitializer);
             assertThrows(IOException.class, () -> emptyArray.readPacked(reader));
+        }
+    }
+
+    @Test
+    public void packedArrayMemoryLimit() throws IOException
+    {
+        final RawArray rawArray =
+                new RawArray.IntRawArray(new int[] {100, 101, 102, 103, 104, 105, 106, 107, 108, 109});
+        final ArrayTraits arrayTraits = new ArrayTraits.SignedBitFieldIntArrayTraits(32);
+        final long neededMemory = 10 * 4;
+        final BitBuffer bitBuffer = writePackedAutoArray(new Array(rawArray, arrayTraits, ArrayType.AUTO), 1);
+
+        // limit which is exactly enough
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMemoryLimit(neededMemory);
+        try (final ByteArrayBitStreamReader reader = new ByteArrayBitStreamReader(bitBuffer, 1024, readLimits))
+        {
+            final Array readArray = new Array(new RawArray.IntRawArray(), arrayTraits, ArrayType.AUTO);
+            readArray.readPacked(reader);
+            assertEquals(new Array(rawArray, arrayTraits, ArrayType.AUTO), readArray);
+            assertEquals(neededMemory, reader.getMemoryUsed());
+        }
+
+        // limit which is one byte too small
+        readLimits.setMemoryLimit(neededMemory - 1);
+        try (final ByteArrayBitStreamReader reader = new ByteArrayBitStreamReader(bitBuffer, 1024, readLimits))
+        {
+            final Array readArray = new Array(new RawArray.IntRawArray(), arrayTraits, ArrayType.AUTO);
+            final IOException exception = assertThrows(IOException.class, () -> readArray.readPacked(reader));
+            assertEquals("ByteArrayBitStreamReader: Memory limit exceeded while reading an array!",
+                    exception.getMessage());
+        }
+
+        // limit switched off
+        readLimits.setMemoryLimit(ReadLimits.UNLIMITED);
+        try (final ByteArrayBitStreamReader reader = new ByteArrayBitStreamReader(bitBuffer, 1024, readLimits))
+        {
+            final Array readArray = new Array(new RawArray.IntRawArray(), arrayTraits, ArrayType.AUTO);
+            readArray.readPacked(reader);
+            assertEquals(new Array(rawArray, arrayTraits, ArrayType.AUTO), readArray);
+            assertEquals(neededMemory, reader.getMemoryUsed());
+        }
+    }
+
+    @Test
+    public void packedArrayMemoryLimitSharedByArrays() throws IOException
+    {
+        final RawArray rawArray = new RawArray.ShortRawArray(new short[] {10, 11, 12, 13, 14});
+        final ArrayTraits arrayTraits = new ArrayTraits.SignedBitFieldShortArrayTraits(16);
+        final long neededMemory = 5 * 2;
+        final BitBuffer bitBuffer = writePackedAutoArray(new Array(rawArray, arrayTraits, ArrayType.AUTO), 2);
+
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMemoryLimit(2 * neededMemory);
+        try (final ByteArrayBitStreamReader reader = new ByteArrayBitStreamReader(bitBuffer, 1024, readLimits))
+        {
+            final Array readArray1 = new Array(new RawArray.ShortRawArray(), arrayTraits, ArrayType.AUTO);
+            readArray1.readPacked(reader);
+            final Array readArray2 = new Array(new RawArray.ShortRawArray(), arrayTraits, ArrayType.AUTO);
+            readArray2.readPacked(reader);
+            assertEquals(readArray1, readArray2);
+            assertEquals(2 * neededMemory, reader.getMemoryUsed());
+
+            // reading the same data again charges it again
+            reader.setBitPosition(0);
+            final Array readArray3 = new Array(new RawArray.ShortRawArray(), arrayTraits, ArrayType.AUTO);
+            assertThrows(IOException.class, () -> readArray3.readPacked(reader));
+        }
+    }
+
+    @Test
+    public void packedObjectArrayMemoryLimit() throws IOException
+    {
+        final RawArray rawArray = new RawArray.ObjectRawArray<>(ArrayObject.class,
+                new ArrayObject[] {
+                        new ArrayObject((byte)0x2B), new ArrayObject((byte)0x4D), new ArrayObject((byte)0x6F)});
+        final ArrayTraits arrayTraits = new ArrayTraits.WritePackableObjectArrayTraits<ArrayObject>(
+                new PackableArrayObjectElementFactory());
+        final long neededMemory = 3 * RawArray.OBJECT_ELEMENT_SIZE;
+        final BitBuffer bitBuffer = writePackedAutoArray(new Array(rawArray, arrayTraits, ArrayType.AUTO), 1);
+
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMemoryLimit(neededMemory);
+        try (final ByteArrayBitStreamReader reader = new ByteArrayBitStreamReader(bitBuffer, 1024, readLimits))
+        {
+            final Array readArray =
+                    new Array(new RawArray.ObjectRawArray<>(ArrayObject.class), arrayTraits, ArrayType.AUTO);
+            readArray.readPacked(reader);
+            assertEquals(new Array(rawArray, arrayTraits, ArrayType.AUTO), readArray);
+            assertEquals(neededMemory, reader.getMemoryUsed());
+        }
+
+        readLimits.setMemoryLimit(neededMemory - 1);
+        try (final ByteArrayBitStreamReader reader = new ByteArrayBitStreamReader(bitBuffer, 1024, readLimits))
+        {
+            final Array readArray =
+                    new Array(new RawArray.ObjectRawArray<>(ArrayObject.class), arrayTraits, ArrayType.AUTO);
+            assertThrows(IOException.class, () -> readArray.readPacked(reader));
+        }
+    }
+
+    @Test
+    public void packedArrayGrowsBeyondPreallocation() throws IOException
+    {
+        final int size = 1000;
+        final int[] values = new int[size];
+        for (int i = 0; i < size; ++i)
+            values[i] = 1000 + i;
+        final RawArray rawArray = new RawArray.IntRawArray(values);
+        final ArrayTraits arrayTraits = new ArrayTraits.SignedBitFieldIntArrayTraits(32);
+        final BitBuffer bitBuffer = writePackedAutoArray(new Array(rawArray, arrayTraits, ArrayType.AUTO), 1);
+
+        for (int maxPreallocatedArraySize = 0; maxPreallocatedArraySize <= 3; ++maxPreallocatedArraySize)
+        {
+            try (final ByteArrayBitStreamReader reader = new ByteArrayBitStreamReader(
+                         bitBuffer, maxPreallocatedArraySize, new ReadLimits()))
+            {
+                final Array readArray = new Array(new RawArray.IntRawArray(), arrayTraits, ArrayType.AUTO);
+                readArray.readPacked(reader);
+                assertEquals(new Array(rawArray, arrayTraits, ArrayType.AUTO), readArray);
+            }
+        }
+    }
+
+    @Test
+    public void rawArrayElementSizes()
+    {
+        assertEquals(1, new RawArray.ByteRawArray().getElementSize());
+        assertEquals(2, new RawArray.ShortRawArray().getElementSize());
+        assertEquals(4, new RawArray.IntRawArray().getElementSize());
+        assertEquals(8, new RawArray.LongRawArray().getElementSize());
+        assertEquals(RawArray.OBJECT_ELEMENT_SIZE, new RawArray.BigIntegerRawArray().getElementSize());
+        assertEquals(4, new RawArray.FloatRawArray().getElementSize());
+        assertEquals(8, new RawArray.DoubleRawArray().getElementSize());
+        assertEquals(1, new RawArray.BooleanRawArray().getElementSize());
+        assertEquals(RawArray.OBJECT_ELEMENT_SIZE, new RawArray.BytesRawArray().getElementSize());
+        assertEquals(RawArray.OBJECT_ELEMENT_SIZE, new RawArray.StringRawArray().getElementSize());
+        assertEquals(RawArray.OBJECT_ELEMENT_SIZE, new RawArray.BitBufferRawArray().getElementSize());
+        assertEquals(RawArray.ENUM_ELEMENT_SIZE, new RawArray.EnumRawArray<>(ArrayEnum.class).getElementSize());
+        assertEquals(RawArray.OBJECT_ELEMENT_SIZE,
+                new RawArray.ObjectRawArray<>(ArrayObject.class).getElementSize());
+    }
+
+    private static BitBuffer writePackedAutoArray(Array array, int numCopies) throws IOException
+    {
+        try (final ByteArrayBitStreamWriter writer = new ByteArrayBitStreamWriter())
+        {
+            for (int i = 0; i < numCopies; ++i)
+                array.writePacked(writer);
+            return new BitBuffer(writer.toByteArray(), writer.getBitPosition());
         }
     }
 

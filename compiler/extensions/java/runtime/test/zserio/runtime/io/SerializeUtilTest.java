@@ -290,4 +290,59 @@ public class SerializeUtilTest
                 SerializeUtil.deserializeFromFile(SerializeObject.class, fileName, preallocatedArraySize);
         assertEquals(serializeObject, readSerializeObject);
     }
+
+    @Test
+    public void deserializeWithReadLimits()
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMemoryLimit(1024);
+        final SerializeUtil.PreallocatedArraySize preallocatedArraySize =
+                new SerializeUtil.PreallocatedArraySize(16);
+        final byte[] buffer = new byte[] {(byte)0x01, (byte)0xDE, (byte)0xAD, (byte)0xCA, (byte)0xFE};
+        final byte param = 0x12;
+
+        final BitBuffer bitBuffer = new BitBuffer(buffer, 40);
+        final SerializeNested serializeNested =
+                SerializeUtil.deserialize(SerializeNested.class, bitBuffer, param);
+        assertThrows(ZserioError.class,
+                () -> SerializeUtil.deserialize(SerializeNested.class, bitBuffer, readLimits));
+        assertEquals(serializeNested,
+                SerializeUtil.deserialize(SerializeNested.class, bitBuffer, readLimits, param));
+        assertEquals(serializeNested,
+                SerializeUtil.deserialize(
+                        SerializeNested.class, bitBuffer, preallocatedArraySize, readLimits, param));
+
+        assertEquals(serializeNested,
+                SerializeUtil.deserializeFromBytes(SerializeNested.class, buffer, readLimits, param));
+        assertEquals(serializeNested,
+                SerializeUtil.deserializeFromBytes(
+                        SerializeNested.class, buffer, preallocatedArraySize, readLimits, param));
+    }
+
+    @Test
+    public void serializeToFileFromFileWithReadLimits()
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMemoryLimit(1024);
+        final SerializeUtil.PreallocatedArraySize preallocatedArraySize =
+                new SerializeUtil.PreallocatedArraySize(16);
+        final byte param = 0x12;
+        final SerializeNested serializeNested = new SerializeNested(param, (short)0, 0xDEADCAFEL);
+        final SerializeObject serializeObject = new SerializeObject(param, serializeNested);
+
+        final String fileName = "SerializationReadLimitsTest.bin";
+        SerializeUtil.serializeToFile(serializeObject, fileName);
+        assertEquals(serializeObject,
+                SerializeUtil.deserializeFromFile(SerializeObject.class, fileName, readLimits));
+        assertEquals(serializeObject,
+                SerializeUtil.deserializeFromFile(
+                        SerializeObject.class, fileName, preallocatedArraySize, readLimits));
+
+        final File file = new File(fileName);
+        assertEquals(
+                serializeObject, SerializeUtil.deserializeFromFile(SerializeObject.class, file, readLimits));
+        assertEquals(serializeObject,
+                SerializeUtil.deserializeFromFile(
+                        SerializeObject.class, file, preallocatedArraySize, readLimits));
+    }
 }
