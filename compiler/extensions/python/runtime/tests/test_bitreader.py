@@ -325,3 +325,59 @@ class BitStreamReaderTest(unittest.TestCase):
 
         reader.charge_array_memory(2**31 - 1, 2**32)
         self.assertEqual((2**31 - 1) * 2**32, reader.memory_used)
+
+    def test_default_max_depth(self):
+        reader = BitStreamReader(bytes(16))
+        self.assertEqual(ReadLimits.DEFAULT_MAX_DEPTH, reader.max_depth)
+        self.assertEqual(0, reader.depth)
+
+    def test_constructors_with_max_depth(self):
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(10)
+        data = bytes([0xAE, 0xEA, 0x80])
+
+        self.assertEqual(10, BitStreamReader(data, read_limits=read_limits).max_depth)
+        self.assertEqual(10, BitStreamReader(data, 17, read_limits=read_limits).max_depth)
+        reader = BitStreamReader.from_bitbuffer(BitBuffer(data, 17), read_limits=read_limits)
+        self.assertEqual(10, reader.max_depth)
+
+        read_limits.set_max_depth(0)
+        self.assertEqual(ReadLimits.UNLIMITED, BitStreamReader(data, read_limits=read_limits).max_depth)
+
+    def test_recursive_read(self):
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(2)
+        reader = BitStreamReader(bytes(16), read_limits=read_limits)
+
+        reader.enter_recursive_read()
+        self.assertEqual(1, reader.depth)
+        reader.enter_recursive_read()
+        self.assertEqual(2, reader.depth)
+
+        with self.assertRaises(PythonRuntimeException) as context:
+            reader.enter_recursive_read()
+        self.assertEqual(
+            "BitStreamReader: Depth limit exceeded while reading a recursive type!", str(context.exception)
+        )
+        self.assertEqual(2, reader.depth)
+
+        reader.leave_recursive_read()
+        self.assertEqual(1, reader.depth)
+        reader.enter_recursive_read()
+        self.assertEqual(2, reader.depth)
+        reader.leave_recursive_read()
+        reader.leave_recursive_read()
+        self.assertEqual(0, reader.depth)
+
+    def test_recursive_read_unlimited(self):
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(ReadLimits.UNLIMITED)
+        reader = BitStreamReader(bytes(16), read_limits=read_limits)
+
+        num_levels = ReadLimits.DEFAULT_MAX_DEPTH + 1
+        for _ in range(num_levels):
+            reader.enter_recursive_read()
+        self.assertEqual(num_levels, reader.depth)
+        for _ in range(num_levels):
+            reader.leave_recursive_read()
+        self.assertEqual(0, reader.depth)

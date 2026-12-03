@@ -1,7 +1,8 @@
 import os
 import unittest
 
-from zserio.readlimits import ReadLimits, calc_memory_limit, read_default
+from zserio.bitreader import BitStreamReader
+from zserio.readlimits import ReadLimits, ReadDepthGuard, calc_memory_limit, read_default
 from zserio.exception import PythonRuntimeException
 
 
@@ -10,11 +11,13 @@ class ReadLimitsTest(unittest.TestCase):
     def test_default_values(self):
         self.assertEqual(64 * 1024 * 1024, ReadLimits.BUILTIN_MEMORY_LIMIT_MIN)
         self.assertEqual(1024, ReadLimits.BUILTIN_MEMORY_LIMIT_FACTOR)
+        self.assertEqual(256, ReadLimits.BUILTIN_MAX_DEPTH)
         self.assertEqual(2**64 - 1, ReadLimits.UNLIMITED)
 
         # the tests run without the environment variables
         self.assertEqual(ReadLimits.BUILTIN_MEMORY_LIMIT_MIN, ReadLimits.DEFAULT_MEMORY_LIMIT_MIN)
         self.assertEqual(ReadLimits.BUILTIN_MEMORY_LIMIT_FACTOR, ReadLimits.DEFAULT_MEMORY_LIMIT_FACTOR)
+        self.assertEqual(ReadLimits.BUILTIN_MAX_DEPTH, ReadLimits.DEFAULT_MAX_DEPTH)
 
     def test_read_default(self):
         env_name = "ZSERIO_TEST_READ_LIMITS_ENV"
@@ -90,3 +93,70 @@ class ReadLimitsTest(unittest.TestCase):
         # saturation
         self.assertEqual(ReadLimits.UNLIMITED, calc_memory_limit(0, ReadLimits.UNLIMITED, 2))
         self.assertEqual(ReadLimits.UNLIMITED, calc_memory_limit(0, 1, ReadLimits.UNLIMITED))
+
+    def test_default_max_depth(self):
+        read_limits = ReadLimits()
+        self.assertEqual(ReadLimits.DEFAULT_MAX_DEPTH, read_limits.get_max_depth())
+
+    def test_set_max_depth(self):
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(10)
+        self.assertEqual(10, read_limits.get_max_depth())
+
+        read_limits.set_max_depth(ReadLimits.UNLIMITED)
+        self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_max_depth())
+
+        read_limits.set_max_depth(0)
+        self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_max_depth())
+
+        with self.assertRaises(PythonRuntimeException):
+            read_limits.set_max_depth(-1)
+        with self.assertRaises(PythonRuntimeException):
+            read_limits.set_max_depth(ReadLimits.UNLIMITED + 1)
+
+        # the memory limit is independent of the maximum depth
+        read_limits.set_max_depth(10)
+        read_limits.set_memory_limit(1000)
+        self.assertEqual(10, read_limits.get_max_depth())
+        self.assertEqual(1000, read_limits.get_memory_limit(0))
+
+    def test_read_depth_guard(self):
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(1)
+        reader = BitStreamReader(bytes(16), read_limits=read_limits)
+
+        with ReadDepthGuard(reader):
+            self.assertEqual(1, reader.depth)
+            with self.assertRaises(PythonRuntimeException):
+                with ReadDepthGuard(reader):
+                    pass
+            self.assertEqual(1, reader.depth)
+        self.assertEqual(0, reader.depth)
+
+        # the level is left also when the read ends by an exception
+        with self.assertRaises(PythonRuntimeException):
+            with ReadDepthGuard(reader):
+                reader.bitposition = 16 * 8 - 8
+                reader.read_bits(32)
+        self.assertEqual(0, reader.depth)
+
+    def test_read_depth_guard_recursion_error(self):
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(0)
+        reader = BitStreamReader(bytes(16), read_limits=read_limits)
+
+        # only the outermost level replaces RecursionError, the inner levels let it pass
+        with self.assertRaises(PythonRuntimeException) as context:
+            with ReadDepthGuard(reader):
+                try:
+                    with ReadDepthGuard(reader):
+                        raise RecursionError("maximum recursion depth exceeded")
+                except RecursionError:
+                    self.assertEqual(1, reader.depth)
+                    raise
+        self.assertEqual(
+            "BitStreamReader: Python recursion limit reached while reading a recursive type!",
+            str(context.exception),
+        )
+        self.assertIsInstance(context.exception.__cause__, RecursionError)
+        self.assertEqual(0, reader.depth)
