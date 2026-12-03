@@ -16,6 +16,8 @@ zserio::ReadLimits toCppReadLimits(const py::object& optionalReadLimits, size_t 
     // 1 byte refuses every charge as 0 bytes does, because python charges at least 24 bytes per element
     zserio::ReadLimits readLimits;
     readLimits.setMemoryLimit(memoryLimit == 0 ? 1 : memoryLimit);
+    // the python maximum depth is never 0, UNLIMITED is the maximum value of uint64_t in both implementations
+    readLimits.setMaxDepth(pythonReadLimits.attr("get_max_depth")().cast<uint64_t>());
 
     return readLimits;
 }
@@ -114,6 +116,12 @@ void pybindBitStreamReader(py::module_ module)
                     return;
                 self.chargeArrayMemory(numElements.cast<size_t>(), elementSize.cast<size_t>());
             })
+            .def_property_readonly("max_depth",
+                    &zserio::BitStreamReader::getMaxDepth)
+            .def_property_readonly("depth",
+                    &zserio::BitStreamReader::getDepth)
+            .def("enter_recursive_read", &zserio::BitStreamReader::enterRecursiveRead)
+            .def("leave_recursive_read", &zserio::BitStreamReader::leaveRecursiveRead)
             ;
 }
 

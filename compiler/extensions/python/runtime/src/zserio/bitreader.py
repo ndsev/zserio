@@ -33,7 +33,8 @@ class BitStreamReader:
 
         :param buffer: Bytes-like buffer to read as a bit stream.
         :param bitsize: Number of bits stored in buffer to use.
-        :param read_limits: Limits which bound the memory created while reading, default limits if None.
+        :param read_limits: Limits which bound the memory created and the depth read while reading, default
+                            limits if None.
         :raises PythonRuntimeException: If bitsize is out of range.
         """
 
@@ -52,6 +53,8 @@ class BitStreamReader:
             read_limits = ReadLimits()
         self._memory_limit: int = read_limits.get_memory_limit(len(buffer))
         self._memory_used: int = 0
+        self._max_depth: int = read_limits.get_max_depth()
+        self._depth: int = 0
 
     @classmethod
     def from_bitbuffer(
@@ -64,7 +67,8 @@ class BitStreamReader:
         Constructs bit stream reader from bit buffer.
 
         :param bitbuffer: Bit buffer to read as a bit stream.
-        :param read_limits: Limits which bound the memory created while reading, default limits if None.
+        :param read_limits: Limits which bound the memory created and the depth read while reading, default
+                            limits if None.
         """
 
         instance = cls(bitbuffer.buffer, bitbuffer.bitsize, read_limits=read_limits)
@@ -82,7 +86,8 @@ class BitStreamReader:
         Constructs bit stream reader from file.
 
         :param filename: Filename to read as a bit stream.
-        :param read_limits: Limits which bound the memory created while reading, default limits if None.
+        :param read_limits: Limits which bound the memory created and the depth read while reading, default
+                            limits if None.
         """
 
         with open(filename, "rb") as file:
@@ -691,6 +696,50 @@ class BitStreamReader:
             raise PythonRuntimeException("BitStreamReader: Memory limit exceeded while reading an array!")
 
         self._memory_used += charge
+
+    @property
+    def max_depth(self) -> int:
+        """
+        Gets the maximum nesting depth of recursive types.
+
+        :returns: Maximum depth, ReadLimits.UNLIMITED when the limit is switched off.
+        """
+
+        return self._max_depth
+
+    @property
+    def depth(self) -> int:
+        """
+        Gets the current nesting depth of recursive types.
+
+        :returns: Number of nesting levels entered and not yet left.
+        """
+
+        return self._depth
+
+    def enter_recursive_read(self) -> None:
+        """
+        Enters one nesting level of a recursive type.
+
+        Called when the read of a recursive field starts. Each call must be paired with leave_recursive_read()
+        when the read ends, use zserio.readlimits.ReadDepthGuard for that.
+
+        :raises PythonRuntimeException: When the nesting depth would exceed the maximum depth.
+        """
+
+        if self._depth >= self._max_depth:
+            raise PythonRuntimeException(
+                "BitStreamReader: Depth limit exceeded while reading a recursive type!"
+            )
+
+        self._depth += 1
+
+    def leave_recursive_read(self) -> None:
+        """
+        Leaves one nesting level of a recursive type.
+        """
+
+        self._depth -= 1
 
 
 VARINT_SIGN_1 = 0x80
