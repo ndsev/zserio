@@ -44,6 +44,16 @@ public interface RawArray extends Comparable<RawArray>
     public void resize(int size);
 
     /**
+     * Gets the size of one element in memory, as charged against the memory limit of a reader.
+     *
+     * The size is the width of a primitive element, 8 bytes for an element of an enum type and 24 bytes for
+     * any other object element (a reference and a minimal object).
+     *
+     * @return Size of one element in bytes.
+     */
+    public int getElementSize();
+
+    /**
      * Gets the underlying raw array.
      *
      * @param <T> Java array type to be returned.
@@ -68,6 +78,12 @@ public interface RawArray extends Comparable<RawArray>
      * @return The raw array element.
      */
     public ArrayElement getElement(int index);
+
+    /** Size of an enum element in memory: a reference to a shared enum item. */
+    public static final int ENUM_ELEMENT_SIZE = 8;
+
+    /** Size of an object element in memory: a reference and a minimal object. */
+    public static final int OBJECT_ELEMENT_SIZE = 24;
 
     /**
      * Raw array for Java native array of bytes.
@@ -139,6 +155,12 @@ public interface RawArray extends Comparable<RawArray>
         public void resize(int size)
         {
             rawArray = Arrays.copyOf(rawArray, size);
+        }
+
+        @Override
+        public int getElementSize()
+        {
+            return 1;
         }
 
         @SuppressWarnings("unchecked")
@@ -222,6 +244,12 @@ public interface RawArray extends Comparable<RawArray>
             rawArray = Arrays.copyOf(rawArray, size);
         }
 
+        @Override
+        public int getElementSize()
+        {
+            return 2;
+        }
+
         @SuppressWarnings("unchecked")
         @Override
         public <T> T getRawArray()
@@ -299,6 +327,12 @@ public interface RawArray extends Comparable<RawArray>
         public void resize(int size)
         {
             rawArray = Arrays.copyOf(rawArray, size);
+        }
+
+        @Override
+        public int getElementSize()
+        {
+            return 4;
         }
 
         @SuppressWarnings("unchecked")
@@ -382,6 +416,12 @@ public interface RawArray extends Comparable<RawArray>
             rawArray = Arrays.copyOf(rawArray, size);
         }
 
+        @Override
+        public int getElementSize()
+        {
+            return 8;
+        }
+
         @SuppressWarnings("unchecked")
         @Override
         public <T> T getRawArray()
@@ -461,6 +501,12 @@ public interface RawArray extends Comparable<RawArray>
         public void resize(int size)
         {
             rawArray = Arrays.copyOf(rawArray, size);
+        }
+
+        @Override
+        public int getElementSize()
+        {
+            return OBJECT_ELEMENT_SIZE;
         }
 
         @SuppressWarnings("unchecked")
@@ -544,6 +590,12 @@ public interface RawArray extends Comparable<RawArray>
             rawArray = Arrays.copyOf(rawArray, size);
         }
 
+        @Override
+        public int getElementSize()
+        {
+            return 4;
+        }
+
         @SuppressWarnings("unchecked")
         @Override
         public <T> T getRawArray()
@@ -623,6 +675,12 @@ public interface RawArray extends Comparable<RawArray>
         public void resize(int size)
         {
             rawArray = Arrays.copyOf(rawArray, size);
+        }
+
+        @Override
+        public int getElementSize()
+        {
+            return 8;
         }
 
         @SuppressWarnings("unchecked")
@@ -706,6 +764,12 @@ public interface RawArray extends Comparable<RawArray>
             rawArray = Arrays.copyOf(rawArray, size);
         }
 
+        @Override
+        public int getElementSize()
+        {
+            return 1;
+        }
+
         @SuppressWarnings("unchecked")
         @Override
         public <T> T getRawArray()
@@ -785,6 +849,12 @@ public interface RawArray extends Comparable<RawArray>
         public void resize(int size)
         {
             rawArray = Arrays.copyOf(rawArray, size);
+        }
+
+        @Override
+        public int getElementSize()
+        {
+            return OBJECT_ELEMENT_SIZE;
         }
 
         @SuppressWarnings("unchecked")
@@ -869,6 +939,12 @@ public interface RawArray extends Comparable<RawArray>
             rawArray = Arrays.copyOf(rawArray, size);
         }
 
+        @Override
+        public int getElementSize()
+        {
+            return OBJECT_ELEMENT_SIZE;
+        }
+
         @SuppressWarnings("unchecked")
         @Override
         public <T> T getRawArray()
@@ -949,6 +1025,12 @@ public interface RawArray extends Comparable<RawArray>
         public void resize(int size)
         {
             rawArray = Arrays.copyOf(rawArray, size);
+        }
+
+        @Override
+        public int getElementSize()
+        {
+            return OBJECT_ELEMENT_SIZE;
         }
 
         @SuppressWarnings("unchecked")
@@ -1042,6 +1124,12 @@ public interface RawArray extends Comparable<RawArray>
             rawArray = Arrays.copyOf(rawArray, size);
         }
 
+        @Override
+        public int getElementSize()
+        {
+            return ENUM_ELEMENT_SIZE;
+        }
+
         @SuppressWarnings("unchecked")
         @Override
         public <T> T getRawArray()
@@ -1125,6 +1213,12 @@ public interface RawArray extends Comparable<RawArray>
         public void resize(int size)
         {
             rawArray = Arrays.copyOf(rawArray, size);
+        }
+
+        @Override
+        public int getElementSize()
+        {
+            return OBJECT_ELEMENT_SIZE;
         }
 
         @SuppressWarnings("unchecked")

@@ -309,4 +309,30 @@ public interface BitStreamReader extends Closeable
      * @return Maximum array size used for the initial preallocation during reading.
      */
     int getMaxPreallocatedArraySize();
+
+    /**
+     * Gets the memory limit in bytes for all arrays read by this reader.
+     *
+     * @return Memory limit, ReadLimits.UNLIMITED when the limit is switched off.
+     */
+    long getMemoryLimit();
+
+    /**
+     * Gets the memory in bytes charged against the memory limit so far.
+     *
+     * @return Charged memory.
+     */
+    long getMemoryUsed();
+
+    /**
+     * Charges the memory an array read will create against the memory limit.
+     * <p>
+     * Called once per array, before its first element is created.
+     *
+     * @param numElements Number of array elements.
+     * @param elementSize Size of one array element in memory in bytes.
+     *
+     * @throws IOException When the charged memory would exceed the memory limit.
+     */
+    void chargeArrayMemory(int numElements, int elementSize) throws IOException;
 }

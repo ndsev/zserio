@@ -346,6 +346,7 @@ public final class Array implements Comparable<Array>
         checkIfPackable();
 
         final int readSize = (arrayType == ArrayType.AUTO) ? reader.readVarSize() : size;
+        reader.chargeArrayMemory(readSize, rawArray.getElementSize());
         resetRawArray(readSize, reader);
 
         if (readSize > 0)
