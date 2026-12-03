@@ -302,6 +302,7 @@ public final class Array implements Comparable<Array>
             }
         }
 
+        reader.chargeArrayMemory(readSize, rawArray.getElementSize());
         resetRawArray(readSize, reader);
 
         for (int index = 0; index < readSize; ++index)
