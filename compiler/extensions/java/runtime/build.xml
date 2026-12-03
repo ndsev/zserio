@@ -78,6 +78,9 @@ spotbugs.home_dir               - Location of the spotbugs tool. If not set, spo
     <condition property="is64bit">
         <equals arg1="${os.arch}" arg2="x86_64"/>
     </condition>
+    <condition property="is64bit">
+        <equals arg1="${os.arch}" arg2="aarch64"/>
+    </condition>
     <condition property="xlint.ignore_this_escape" value="-Xlint:-this-escape" else="-version">
         <javaversion atleast="21"/>
     </condition>
