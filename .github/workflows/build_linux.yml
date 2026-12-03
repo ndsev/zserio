@@ -14,11 +14,15 @@ on:
         description: "Quick check: one leg per language and one ARM leg instead of the full run"
         type: boolean
         default: false
-  # the release workflow builds the release artifacts by this workflow
+  # the release workflow builds the release artifacts by this workflow, with 'full: true'
   workflow_call:
     inputs:
       full:
         description: "Run all legs with all checks regardless of the event."
+        type: boolean
+        default: false
+      quick:
+        description: "Quick check: one leg per language and one ARM leg, see select_legs.yml"
         type: boolean
         default: false
 

@@ -13,6 +13,13 @@ on:
         description: "Quick check: the compiler and one MSVC C++ leg instead of the full run"
         type: boolean
         default: false
+  # a calling workflow can ask for the quick check as well, see select_legs.yml
+  workflow_call:
+    inputs:
+      quick:
+        description: "Quick check: the compiler and one MSVC C++ leg, see select_legs.yml"
+        type: boolean
+        default: false
 
 jobs:
   legs:

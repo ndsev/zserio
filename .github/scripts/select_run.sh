@@ -17,12 +17,11 @@ main()
     local QUICK=false
     if [[ "${FULL_INPUT}" == "true" ]] ; then
         FULL=true
+    elif [[ "${QUICK_INPUT}" == "true" ]] ; then
+        # a manual run or a calling workflow asks for it, other events leave the input empty
+        QUICK=true
     elif [[ "${EVENT_NAME}" == "workflow_dispatch" ]] ; then
-        if [[ "${QUICK_INPUT}" == "true" ]] ; then
-            QUICK=true
-        else
-            FULL=true
-        fi
+        FULL=true
     elif [[ "${EVENT_NAME}" == "push" && ( "${REF_NAME}" == "master" || "${REF_NAME}" == release/* ) ]] ; then
         FULL=true
     fi

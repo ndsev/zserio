@@ -103,6 +103,9 @@ check_run "manual run is a full run" "full" workflow_dispatch issue-1 "" false
 check_run "manual run with quick is the quick check" "quick" workflow_dispatch issue-1 "" true
 check_run "release workflow's call with full is a full run" "full" push v2.18.0 true false
 check_run "full wins over quick" "full" workflow_dispatch issue-1 true true
+check_run "calling workflow on a push asks for the quick check" "quick" push issue-1 false true
+check_run "calling workflow on a pull request asks for the quick check" "quick" pull_request 42/merge false true
+check_run "calling workflow without quick keeps its event's run" "full" push master false false
 
 echo
 echo "${NUM_PASSED} passed, ${NUM_FAILED} failed"
