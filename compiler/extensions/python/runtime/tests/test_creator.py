@@ -1,10 +1,21 @@
+import sys
 import unittest
 
-from test_object.api import CreatorEnum, CreatorBitmask, CreatorObject
+from test_object.api import CreatorEnum, CreatorBitmask, CreatorObject, CreatorRecursive
 
 from zserio.exception import PythonRuntimeException
 from zserio.creator import ZserioTreeCreator
 from zserio.bitbuffer import BitBuffer
+from zserio.readlimits import ReadLimits
+
+
+def _create_recursive_levels(creator, num_levels):
+    # creates a chain of the given number of nested values, each one level deeper than its parent
+    for i in range(num_levels):
+        creator.begin_compound("nested")
+        creator.set_value("value", i + 1)
+    for _ in range(num_levels):
+        creator.end_compound()
 
 
 class ZserioTreeCreatorTest(unittest.TestCase):
@@ -89,6 +100,85 @@ class ZserioTreeCreatorTest(unittest.TestCase):
         self.assertEqual(bytes([0xCA, 0xFE]), obj.bytes_array[0])
         self.assertEqual(False, obj.optional_bool)
         self.assertEqual("optionalNested", obj.optional_nested.text)
+
+    def test_create_recursive_object(self):
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(3)
+        creator = ZserioTreeCreator(CreatorRecursive.type_info(), read_limits=read_limits)
+        creator.begin_root()
+        creator.set_value("value", 0)
+        creator.begin_compound("nested")
+        creator.set_value("value", 1)
+        creator.begin_compound("nested")
+        creator.set_value("value", 2)
+        creator.begin_array("children")
+        creator.begin_compound_element()
+        creator.set_value("value", 3)
+        creator.end_compound_element()
+        creator.begin_compound_element()
+        creator.set_value("value", 4)
+        creator.end_compound_element()
+        creator.end_array()
+        creator.end_compound()
+        creator.end_compound()
+
+        # levels are left when their values are ended
+        creator.begin_array("children")
+        creator.begin_compound_element()
+        creator.set_value("value", 5)
+        _create_recursive_levels(creator, 2)
+        creator.end_compound_element()
+        creator.end_array()
+        obj = creator.end_root()
+        self.assertTrue(isinstance(obj, CreatorRecursive))
+
+        self.assertEqual(0, obj.value)
+        self.assertEqual(1, obj.nested.value)
+        self.assertEqual(2, obj.nested.nested.value)
+        self.assertEqual([3, 4], [child.value for child in obj.nested.nested.children])
+        self.assertEqual(1, len(obj.children))
+        self.assertEqual(2, obj.children[0].nested.nested.value)
+
+    def test_create_recursive_object_default_max_depth(self):
+        old_recursion_limit = sys.getrecursionlimit()
+        sys.setrecursionlimit(max(old_recursion_limit, 10000))
+        try:
+            creator = ZserioTreeCreator(CreatorRecursive.type_info())
+            creator.begin_root()
+            _create_recursive_levels(creator, ReadLimits.DEFAULT_MAX_DEPTH)
+            self.assertTrue(isinstance(creator.end_root(), CreatorRecursive))
+        finally:
+            sys.setrecursionlimit(old_recursion_limit)
+
+    def test_create_recursive_object_unlimited(self):
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(ReadLimits.UNLIMITED)
+        creator = ZserioTreeCreator(CreatorRecursive.type_info(), read_limits=read_limits)
+        creator.begin_root()
+        _create_recursive_levels(creator, ReadLimits.DEFAULT_MAX_DEPTH + 1)
+        self.assertTrue(isinstance(creator.end_root(), CreatorRecursive))
+
+    def test_recursive_object_max_depth(self):
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(2)
+        creator = ZserioTreeCreator(CreatorRecursive.type_info(), read_limits=read_limits)
+        creator.begin_root()
+        creator.begin_compound("nested")
+        creator.begin_compound("nested")
+        with self.assertRaises(PythonRuntimeException) as error:
+            creator.begin_compound("nested")
+        self.assertEqual(
+            "ZserioTreeCreator: Depth limit exceeded while creating a recursive type!", str(error.exception)
+        )
+        with self.assertRaises(PythonRuntimeException):
+            creator.begin_array("children")
+
+        # the creator stays usable below the limit
+        creator.end_compound()
+        creator.begin_array("children")
+        creator.end_array()
+        creator.end_compound()
+        self.assertTrue(isinstance(creator.end_root(), CreatorRecursive))
 
     def test_exceptions_before_root(self):
         creator = ZserioTreeCreator(CreatorObject.type_info())
