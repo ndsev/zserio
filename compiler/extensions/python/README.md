@@ -242,14 +242,31 @@ in one part and instantiated in the other.
 
 ## Read Limits
 
-Each reader limits the memory that reading can create. Before the first element of any array is read,
-the reader charges the number of elements multiplied by 24 bytes (a reference in the list and a minimal object)
-against its memory limit. A read which would exceed the limit raises `zserio.PythonRuntimeException` with the
-message "BitStreamReader: Memory limit exceeded while reading an array!".
+Each reader limits the memory that reading can create and the nesting depth of recursive types that it reads.
 
-By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer. It can be
-set by `zserio.ReadLimits`, which is accepted as the keyword argument `read_limits` by the
-`zserio.BitStreamReader` constructor, by `from_bitbuffer()` and `from_file()`, and by the
+Before the first element of any array is read, the reader charges the number of elements multiplied by 24 bytes
+(a reference in the list and a minimal object) against its memory limit. A read which would exceed the limit
+raises `zserio.PythonRuntimeException` with the message "BitStreamReader: Memory limit exceeded while reading an
+array!".
+
+A type is recursive when it contains a field of its own type; such a field is optional or an array. The
+generated code reads such data by nested calls, one per level. Each read of a recursive field enters one
+nesting level, an optional field when it is present, an array also when it is empty. A read which would exceed
+the maximum depth raises `zserio.PythonRuntimeException` with the message
+"BitStreamReader: Depth limit exceeded while reading a recursive type!". Schemas without recursive types are not
+affected.
+
+Python itself limits the depth of nested calls (`sys.getrecursionlimit()`, 1000 by default). One level of a
+recursive type uses 2 nested calls through an optional field and 6 through an array, so with the default
+recursion limit a read can stop before the maximum depth is reached, at about 160 levels of arrays. Such a read
+raises `zserio.PythonRuntimeException` with the message
+"BitStreamReader: Python recursion limit reached while reading a recursive type!"; the JSON reader raises
+"JsonReader: Python recursion limit reached while reading a recursive type!". Data nested that deep need a
+higher recursion limit.
+
+By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer and the maximum
+depth is 256 levels. Both can be set by `zserio.ReadLimits`, which is accepted as the keyword argument
+`read_limits` by the `zserio.BitStreamReader` constructor, by `from_bitbuffer()` and `from_file()`, and by the
 [`zserio.serialization`](https://zserio.org/doc/runtime/latest/python/zserio.serialization.html) deserialize
 functions:
 
@@ -257,6 +274,8 @@ functions:
 read_limits = zserio.ReadLimits()
 read_limits.set_memory_limit(256 * 1024 * 1024)  # fixed limit in bytes
 # read_limits.set_memory_limit(zserio.ReadLimits.UNLIMITED)  # switches the limit off
+read_limits.set_max_depth(1024)  # maximum nesting depth of recursive types
+# read_limits.set_max_depth(zserio.ReadLimits.UNLIMITED)  # switches the limit off
 
 obj = zserio.deserialize(SomeZserioObject, bitbuffer, read_limits=read_limits)
 ```
@@ -269,9 +288,15 @@ services and pubsub) as well:
 | -------------------- | ------- | ------- |
 | `ZSERIO_READ_MEMORY_LIMIT_MIN` | `67108864` | Minimum memory limit in bytes |
 | `ZSERIO_READ_MEMORY_LIMIT_FACTOR` | `1024` | Memory limit as a multiple of the read buffer size |
+| `ZSERIO_READ_MAX_DEPTH` | `256` | Maximum nesting depth of recursive types |
 
-A value of 0 removes its part of the limit; when both values are 0, the memory limit is switched off. A value
-which is not a non-negative integer is ignored.
+A value of 0 removes its part of the memory limit; when both memory values are 0, the memory limit is switched
+off. A maximum depth of 0 switches the depth limit off. A value which is not a non-negative integer is ignored.
 
 Please note that the charged amount is an estimate, the memory really used can be higher. One reader charges
 every array it reads, also when the same data are read again after the bit position was set back.
+
+The JSON reader applies the same maximum depth when it creates the value of a recursive field;
+`zserio.json.JsonReader` and `zserio.ZserioTreeCreator` accept `zserio.ReadLimits` as the keyword argument
+`read_limits`. A JSON input which is nested deeper raises `zserio.PythonRuntimeException` with the message
+"ZserioTreeCreator: Depth limit exceeded while creating a recursive type!".
