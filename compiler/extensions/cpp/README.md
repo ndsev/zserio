@@ -419,6 +419,7 @@ a `zserio::CppRuntimeException` during parsing of binary data:
 | `BitStreamReader.cpp` | `readBitBiffer()` | "BitStreamReader: Bit buffer size exceeds available buffer!" | Throws when the stored bit buffer size is greater than remaining bits in the stream. |
 | `BitStreamReader.cpp` | `readString()` | "BitStreamReader: String size exceeds available buffer!" | Throws when the stored string size is greater than remaining bits in the stream. |
 | `BitStreamReader.cpp` | `chargeArrayMemory()` | "BitStreamReader: Memory limit exceeded while reading an array!" | Throws when reading an array would create more memory than the memory limit of the reader allows. See [Read Limits](#read-limits). |
+| `BitStreamReader.cpp` | `enterRecursiveRead()` | "BitStreamReader: Depth limit exceeded while reading a recursive type!" | Throws when data of a recursive type are nested deeper than the maximum depth of the reader allows. See [Read Limits](#read-limits). |
 | `OptionalHolder.h` | `throwNonPresentException()` | "Trying to access value of non-present optional field!" | Throws if optional value is not present during access. This could happen only in case of data inconsistency when optional field is not present in the stream and there is a reference to it in some expression. |
 | Generated Sources | Object read constructor | "Read: Wrong offset for field [COMPOUND_NAME].[FIELD_NAME]: [STREAM_BYTE_POSITION] != [OFFSET_VALUE]!" | Throws in case of wrong offset. This could happen only in case of data inconsistency when offset value stored in the stream is wrong. |
 | Generated Sources | Object read constructor | "Read: Constraint violated at [COMPOUND_NAME].[FIELD_NAME]!" | Throws in case of wrong constraint. This could happen only in case of data inconsistency when some constraint is violated. |
@@ -447,13 +448,20 @@ a suitable limit for your application!
 
 ### Read Limits
 
-Each reader limits the memory that reading can create. Before the first element of any array is read,
-the reader charges the number of elements multiplied by the size of one element in memory against its memory
-limit. A read which would exceed the limit throws `zserio::CppRuntimeException` with the message
-"BitStreamReader: Memory limit exceeded while reading an array!".
+Each reader limits the memory that reading can create and the nesting depth of recursive types that it reads.
 
-By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer. It can be
-set by
+Before the first element of any array is read, the reader charges the number of elements multiplied by the size
+of one element in memory against its memory limit. A read which would exceed the limit throws
+`zserio::CppRuntimeException` with the message "BitStreamReader: Memory limit exceeded while reading an array!".
+
+A type is recursive when it contains a field of its own type; such a field is optional or an array. The
+generated code reads such data by nested calls, one per level, which use the stack. Each read of a recursive
+field enters one nesting level, an optional field when it is present, an array also when it is empty. A read
+which would exceed the maximum depth throws `zserio::CppRuntimeException` with the message "BitStreamReader:
+Depth limit exceeded while reading a recursive type!". Schemas without recursive types are not affected.
+
+By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer and the
+maximum depth is 256 levels. Both can be set by
 [`zserio::ReadLimits`](https://zserio.org/doc/runtime/latest/cpp/classzserio_1_1ReadLimits.html), which is
 accepted by the
 [`zserio::BitStreamReader`](https://zserio.org/doc/runtime/latest/cpp/classzserio_1_1BitStreamReader.html)
@@ -464,6 +472,8 @@ constructors after `zserio::ArrayPreallocation` and by the
 zserio::ReadLimits readLimits;
 readLimits.setMemoryLimit(256 * 1024 * 1024); // fixed limit in bytes
 // readLimits.setMemoryLimit(zserio::ReadLimits::UNLIMITED); // switches the limit off
+readLimits.setMaxDepth(1024); // maximum nesting depth of recursive types
+// readLimits.setMaxDepth(zserio::ReadLimits::UNLIMITED); // switches the limit off
 
 zserio::BitStreamReader reader(buffer, zserio::ArrayPreallocation(), readLimits);
 auto object = zserio::deserialize<SomeZserioObject>(bitBuffer, readLimits);
@@ -477,12 +487,25 @@ code creates itself (SQLite tables, services and pubsub) use them as well:
 | ---------- | ------- | ------- |
 | `ZSERIO_READ_MEMORY_LIMIT_MIN` | `64 * 1024 * 1024` | Minimum memory limit in bytes |
 | `ZSERIO_READ_MEMORY_LIMIT_FACTOR` | `1024` | Memory limit as a multiple of the read buffer size |
+| `ZSERIO_READ_MAX_DEPTH` | `256` | Maximum nesting depth of recursive types |
 
-A value of 0 removes its part of the limit; when both values are 0, the memory limit is switched off.
+A value of 0 removes its part of the memory limit; when both memory values are 0, the memory limit is switched
+off. A maximum depth of 0 switches the depth limit off.
 
 Please note that the charged amount is an estimate. While an array grows, its old and its new memory exist
 at the same time, so the memory really used can be two to three times the charged amount. One reader charges
 every array it reads, also when the same data are read again after the bit position was set back.
+
+The JSON reader applies the same maximum depth when it creates the value of a recursive field;
+[`zserio::JsonReader`](https://zserio.org/doc/runtime/latest/cpp/classzserio_1_1BasicJsonReader.html) accepts
+`zserio::ReadLimits` after its allocator. A JSON input which is nested deeper throws
+`zserio::CppRuntimeException` with the message
+"ZserioTreeCreator: Depth limit exceeded while creating a recursive type!".
+
+Measured with small test schemas (Clang on arm64), one level of a recursive type needed between 80 and 224
+bytes of stack in an optimized build (`-O3`) and up to 1152 bytes in a debug build (`-O0`), so 256 levels need
+up to about 300 KB. A larger maximum depth needs a larger stack, especially in threads, whose stack is often
+smaller than the stack of the main thread.
 
 ## Compatibility Check
 
