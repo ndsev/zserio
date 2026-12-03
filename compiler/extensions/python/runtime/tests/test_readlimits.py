@@ -1,15 +1,43 @@
+import os
 import unittest
 
-from zserio.readlimits import ReadLimits, calc_memory_limit
+from zserio.readlimits import ReadLimits, calc_memory_limit, read_default
 from zserio.exception import PythonRuntimeException
 
 
 class ReadLimitsTest(unittest.TestCase):
 
     def test_default_values(self):
-        self.assertEqual(64 * 1024 * 1024, ReadLimits.DEFAULT_MEMORY_LIMIT_MIN)
-        self.assertEqual(1024, ReadLimits.DEFAULT_MEMORY_LIMIT_FACTOR)
+        self.assertEqual(64 * 1024 * 1024, ReadLimits.BUILTIN_MEMORY_LIMIT_MIN)
+        self.assertEqual(1024, ReadLimits.BUILTIN_MEMORY_LIMIT_FACTOR)
         self.assertEqual(2**64 - 1, ReadLimits.UNLIMITED)
+
+        # the tests run without the environment variables
+        self.assertEqual(ReadLimits.BUILTIN_MEMORY_LIMIT_MIN, ReadLimits.DEFAULT_MEMORY_LIMIT_MIN)
+        self.assertEqual(ReadLimits.BUILTIN_MEMORY_LIMIT_FACTOR, ReadLimits.DEFAULT_MEMORY_LIMIT_FACTOR)
+
+    def test_read_default(self):
+        env_name = "ZSERIO_TEST_READ_LIMITS_ENV"
+        try:
+            os.environ.pop(env_name, None)
+            self.assertEqual(5, read_default(env_name, 5))
+
+            os.environ[env_name] = "1000"
+            self.assertEqual(1000, read_default(env_name, 5))
+
+            os.environ[env_name] = " 0 "
+            self.assertEqual(0, read_default(env_name, 5))
+
+            os.environ[env_name] = "-1"
+            self.assertEqual(5, read_default(env_name, 5))
+
+            os.environ[env_name] = str(ReadLimits.UNLIMITED + 1)
+            self.assertEqual(5, read_default(env_name, 5))
+
+            os.environ[env_name] = "64MiB"
+            self.assertEqual(5, read_default(env_name, 5))
+        finally:
+            os.environ.pop(env_name, None)
 
     def test_default_memory_limit(self):
         read_limits = ReadLimits()
