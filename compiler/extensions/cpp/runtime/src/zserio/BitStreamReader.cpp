@@ -364,7 +364,9 @@ BitStreamReader::ReaderContext::ReaderContext(Span<const uint8_t> readBuffer, si
         bitIndex(0),
         maxArrayPreallocation(maxArrayPrealloc),
         memoryLimit(readLimits.getMemoryLimit(readBuffer.size())),
-        memoryUsed(0)
+        memoryUsed(0),
+        maxDepth(readLimits.getMaxDepth()),
+        depth(0)
 {
     if (buffer.size() > MAX_BUFFER_SIZE)
     {
@@ -408,6 +410,11 @@ void BitStreamReader::chargeArrayMemory(size_t numElements, size_t elementSize)
         throw CppRuntimeException("BitStreamReader: Memory limit exceeded while reading an array!");
     }
     m_context.memoryUsed += static_cast<uint64_t>(numElements) * elementSize;
+}
+
+void BitStreamReader::throwDepthLimitExceeded()
+{
+    throw CppRuntimeException("BitStreamReader: Depth limit exceeded while reading a recursive type!");
 }
 
 uint32_t BitStreamReader::readBits(uint8_t numBits)

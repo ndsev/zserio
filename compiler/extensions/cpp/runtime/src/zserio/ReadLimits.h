@@ -8,16 +8,17 @@
 
 /**
  * \file
- * Limits which bound the memory a single reader can create while reading data.
+ * Limits which bound the memory a single reader can create and the nesting depth it can read.
  *
  * The default limits can be set for a whole build by the following definitions. They must be the same for all
  * translation units of the build, including the zserio runtime library.
  *
  * - ZSERIO_READ_MEMORY_LIMIT_MIN    Minimum memory limit in bytes (default 64 MiB).
  * - ZSERIO_READ_MEMORY_LIMIT_FACTOR Memory limit as a multiple of the size of the read buffer (default 1024).
+ * - ZSERIO_READ_MAX_DEPTH           Maximum nesting depth of recursive types (default 256).
  *
- * The default memory limit is the larger of both values. A value of 0 removes its part of the limit,
- * when both values are 0, the memory limit is switched off.
+ * The default memory limit is the larger of both memory values. A value of 0 removes its part of the limit,
+ * when both values are 0, the memory limit is switched off. A maximum depth of 0 switches the depth limit off.
  */
 
 #ifndef ZSERIO_READ_MEMORY_LIMIT_MIN
@@ -26,6 +27,10 @@
 
 #ifndef ZSERIO_READ_MEMORY_LIMIT_FACTOR
     #define ZSERIO_READ_MEMORY_LIMIT_FACTOR 1024ULL
+#endif
+
+#ifndef ZSERIO_READ_MAX_DEPTH
+    #define ZSERIO_READ_MAX_DEPTH 256ULL
 #endif
 
 namespace zserio
@@ -66,7 +71,7 @@ inline uint64_t calcReadMemoryLimit(uint64_t memoryLimitMin, uint64_t memoryLimi
 } // namespace detail
 
 /**
- * Limits which bound the memory a single reader can create while reading data.
+ * Limits which bound the memory a single reader can create and the nesting depth it can read.
  *
  * Each array read charges its number of elements multiplied by the size of one element in memory against
  * the memory limit, once, before its first element is created. A read which would exceed the limit throws
@@ -77,11 +82,17 @@ inline uint64_t calcReadMemoryLimit(uint64_t memoryLimitMin, uint64_t memoryLimi
  * back charges it again.
  *
  * By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer.
+ *
+ * Each read of a recursive field, a field whose type is the type that contains it, enters one nesting level
+ * and leaves it when that read ends. Such a field is an optional field, which counts when it is present, or an
+ * array, which counts also when it is empty. A read which would exceed the maximum depth throws
+ * CppRuntimeException. By default, the maximum depth is 256 levels. The JSON reader applies the same limit when
+ * it creates the value of a recursive field.
  */
 class ReadLimits
 {
 public:
-    /** Memory limit value which switches the limit off. */
+    /** Limit value which switches the limit off. */
     static constexpr uint64_t UNLIMITED = std::numeric_limits<uint64_t>::max();
 
     /** Default minimum memory limit in bytes (see ZSERIO_READ_MEMORY_LIMIT_MIN). */
@@ -89,6 +100,9 @@ public:
 
     /** Default memory limit factor for the read buffer size (see ZSERIO_READ_MEMORY_LIMIT_FACTOR). */
     static constexpr uint64_t DEFAULT_MEMORY_LIMIT_FACTOR = ZSERIO_READ_MEMORY_LIMIT_FACTOR;
+
+    /** Default maximum nesting depth of recursive types (see ZSERIO_READ_MAX_DEPTH). */
+    static constexpr uint64_t DEFAULT_MAX_DEPTH = ZSERIO_READ_MAX_DEPTH;
 
     /**
      * Default constructor sets the default limits.
@@ -118,9 +132,30 @@ public:
         return detail::calcReadMemoryLimit(m_memoryLimitMin, m_memoryLimitFactor, bufferByteSize);
     }
 
+    /**
+     * Sets the maximum nesting depth of recursive types.
+     *
+     * \param maxDepth Maximum number of nesting levels. UNLIMITED or 0 switch the limit off.
+     */
+    void setMaxDepth(uint64_t maxDepth)
+    {
+        m_maxDepth = maxDepth;
+    }
+
+    /**
+     * Gets the maximum nesting depth of recursive types.
+     *
+     * \return Maximum number of nesting levels, UNLIMITED when the limit is switched off.
+     */
+    uint64_t getMaxDepth() const
+    {
+        return (m_maxDepth == 0) ? UNLIMITED : m_maxDepth;
+    }
+
 private:
     uint64_t m_memoryLimitMin = DEFAULT_MEMORY_LIMIT_MIN;
     uint64_t m_memoryLimitFactor = DEFAULT_MEMORY_LIMIT_FACTOR;
+    uint64_t m_maxDepth = DEFAULT_MAX_DEPTH;
 };
 
 } // namespace zserio

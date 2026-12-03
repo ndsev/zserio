@@ -8,6 +8,7 @@ namespace zserio
 constexpr uint64_t ReadLimits::UNLIMITED;
 constexpr uint64_t ReadLimits::DEFAULT_MEMORY_LIMIT_MIN;
 constexpr uint64_t ReadLimits::DEFAULT_MEMORY_LIMIT_FACTOR;
+constexpr uint64_t ReadLimits::DEFAULT_MAX_DEPTH;
 #endif
 
 } // namespace zserio
