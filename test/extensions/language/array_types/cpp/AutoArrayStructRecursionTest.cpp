@@ -171,5 +171,49 @@ TEST_F(AutoArrayStructRecursionTest, writeReadFileLength2)
     checkWriteReadFile(AUTO_ARRAY_LENGTH2);
 }
 
+namespace
+{
+
+// a chain of objects, each one the only element of the array of its parent, the last one with an empty array
+AutoArrayRecursion createChain(size_t numNestedObjects)
+{
+    AutoArrayRecursion object;
+    object.setId(0);
+    for (size_t i = 0; i < numNestedObjects; ++i)
+    {
+        AutoArrayRecursion parent;
+        parent.setId(static_cast<uint8_t>(i + 1));
+        parent.getAutoArrayRecursion().push_back(std::move(object));
+        object = std::move(parent);
+    }
+
+    return object;
+}
+
+} // namespace
+
+TEST_F(AutoArrayStructRecursionTest, readMaxDepth)
+{
+    // the array of each object is one level, also the empty array of the last one
+    const size_t numNestedObjects = 10;
+    AutoArrayRecursion autoArrayRecursion = createChain(numNestedObjects);
+    const zserio::BitBuffer buffer = zserio::serialize(autoArrayRecursion);
+
+    zserio::ReadLimits readLimits;
+    readLimits.setMaxDepth(numNestedObjects + 1);
+    ASSERT_EQ(autoArrayRecursion, zserio::deserialize<AutoArrayRecursion>(buffer, readLimits));
+
+    readLimits.setMaxDepth(numNestedObjects);
+    ASSERT_THROW(zserio::deserialize<AutoArrayRecursion>(buffer, readLimits), zserio::CppRuntimeException);
+}
+
+TEST_F(AutoArrayStructRecursionTest, readDefaultMaxDepth)
+{
+    AutoArrayRecursion autoArrayRecursion =
+            createChain(static_cast<size_t>(zserio::ReadLimits::DEFAULT_MAX_DEPTH) - 1);
+    const zserio::BitBuffer buffer = zserio::serialize(autoArrayRecursion);
+    ASSERT_EQ(autoArrayRecursion, zserio::deserialize<AutoArrayRecursion>(buffer));
+}
+
 } // namespace auto_array_struct_recursion
 } // namespace array_types

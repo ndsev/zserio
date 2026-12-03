@@ -298,5 +298,54 @@ TEST_F(OptionalArrayRecursionTest, writeReadFileTeamLead)
     ASSERT_EQ(teamLead, readTeamLead);
 }
 
+namespace
+{
+
+// a chain of team leads, each one leading the next one, the last one leading one developer
+Employee createTeamLeadChain(size_t numTeamLeads)
+{
+    Employee employee;
+    employee.setName("developer");
+    employee.setSalary(1000);
+    employee.setTitle(Title::DEVELOPER);
+    for (size_t i = 0; i < numTeamLeads; ++i)
+    {
+        Employee teamLead;
+        teamLead.setName("team lead");
+        teamLead.setSalary(static_cast<uint16_t>(2000 + i));
+        teamLead.setTitle(Title::TEAM_LEAD);
+        vector_type<Employee> teamMembers;
+        teamMembers.push_back(std::move(employee));
+        teamLead.setTeamMembers(std::move(teamMembers));
+        employee = std::move(teamLead);
+    }
+
+    return employee;
+}
+
+} // namespace
+
+TEST_F(OptionalArrayRecursionTest, readMaxDepth)
+{
+    // the array of team members of each team lead is one level
+    const size_t numTeamLeads = 10;
+    Employee teamLead = createTeamLeadChain(numTeamLeads);
+    const zserio::BitBuffer buffer = zserio::serialize(teamLead);
+
+    zserio::ReadLimits readLimits;
+    readLimits.setMaxDepth(numTeamLeads);
+    ASSERT_EQ(teamLead, zserio::deserialize<Employee>(buffer, readLimits));
+
+    readLimits.setMaxDepth(numTeamLeads - 1);
+    ASSERT_THROW(zserio::deserialize<Employee>(buffer, readLimits), zserio::CppRuntimeException);
+}
+
+TEST_F(OptionalArrayRecursionTest, readDefaultMaxDepth)
+{
+    Employee teamLead = createTeamLeadChain(static_cast<size_t>(zserio::ReadLimits::DEFAULT_MAX_DEPTH));
+    const zserio::BitBuffer buffer = zserio::serialize(teamLead);
+    ASSERT_EQ(teamLead, zserio::deserialize<Employee>(buffer));
+}
+
 } // namespace optional_array_recursion
 } // namespace optional_members
