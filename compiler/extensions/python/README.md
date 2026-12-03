@@ -242,7 +242,7 @@ in one part and instantiated in the other.
 
 ## Read Limits
 
-Each reader limits the memory that reading can create. Before the first element of a packed array is read,
+Each reader limits the memory that reading can create. Before the first element of any array is read,
 the reader charges the number of elements multiplied by 24 bytes (a reference in the list and a minimal object)
 against its memory limit. A read which would exceed the limit raises `zserio.PythonRuntimeException` with the
 message "BitStreamReader: Memory limit exceeded while reading an array!".
