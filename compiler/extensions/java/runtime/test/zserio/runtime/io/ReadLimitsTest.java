@@ -12,11 +12,13 @@ public class ReadLimitsTest
     {
         assertEquals(64L * 1024 * 1024, ReadLimits.BUILTIN_MEMORY_LIMIT_MIN);
         assertEquals(1024L, ReadLimits.BUILTIN_MEMORY_LIMIT_FACTOR);
+        assertEquals(256L, ReadLimits.BUILTIN_MAX_DEPTH);
         assertEquals(Long.MAX_VALUE, ReadLimits.UNLIMITED);
 
         // the tests run without the system properties
         assertEquals(ReadLimits.BUILTIN_MEMORY_LIMIT_MIN, ReadLimits.DEFAULT_MEMORY_LIMIT_MIN);
         assertEquals(ReadLimits.BUILTIN_MEMORY_LIMIT_FACTOR, ReadLimits.DEFAULT_MEMORY_LIMIT_FACTOR);
+        assertEquals(ReadLimits.BUILTIN_MAX_DEPTH, ReadLimits.DEFAULT_MAX_DEPTH);
     }
 
     @Test
@@ -77,6 +79,35 @@ public class ReadLimitsTest
         assertEquals(ReadLimits.UNLIMITED, readLimits.getMemoryLimit(1024 * 1024));
 
         assertThrows(IllegalArgumentException.class, () -> readLimits.setMemoryLimit(-1));
+    }
+
+    @Test
+    public void defaultMaxDepth()
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        assertEquals(ReadLimits.DEFAULT_MAX_DEPTH, readLimits.getMaxDepth());
+    }
+
+    @Test
+    public void setMaxDepth()
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(10);
+        assertEquals(10, readLimits.getMaxDepth());
+
+        readLimits.setMaxDepth(ReadLimits.UNLIMITED);
+        assertEquals(ReadLimits.UNLIMITED, readLimits.getMaxDepth());
+
+        readLimits.setMaxDepth(0);
+        assertEquals(ReadLimits.UNLIMITED, readLimits.getMaxDepth());
+
+        assertThrows(IllegalArgumentException.class, () -> readLimits.setMaxDepth(-1));
+
+        // the memory limit is independent of the maximum depth
+        readLimits.setMaxDepth(10);
+        readLimits.setMemoryLimit(1000);
+        assertEquals(10, readLimits.getMaxDepth());
+        assertEquals(1000, readLimits.getMemoryLimit(0));
     }
 
     @Test

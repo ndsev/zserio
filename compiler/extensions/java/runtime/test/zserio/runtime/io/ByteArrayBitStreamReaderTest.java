@@ -933,6 +933,90 @@ public class ByteArrayBitStreamReaderTest
     }
 
     @Test
+    public void defaultMaxDepth() throws IOException
+    {
+        try (final BitStreamReader reader = new ByteArrayBitStreamReader(new byte[16]))
+        {
+            assertEquals(ReadLimits.DEFAULT_MAX_DEPTH, reader.getMaxDepth());
+            assertEquals(0, reader.getDepth());
+        }
+    }
+
+    @Test
+    public void constructorsWithMaxDepth() throws IOException
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(10);
+        final byte[] data = new byte[] {(byte)0xAE, (byte)0xEA, (byte)0x80};
+
+        try (final BitStreamReader reader = new ByteArrayBitStreamReader(data, 16, readLimits))
+        {
+            assertEquals(10, reader.getMaxDepth());
+        }
+
+        try (final BitStreamReader reader = new ByteArrayBitStreamReader(data, 17, 16, readLimits))
+        {
+            assertEquals(10, reader.getMaxDepth());
+        }
+
+        try (final BitStreamReader reader = new ByteArrayBitStreamReader(
+                     new BitBuffer(data, 17), 16, readLimits))
+        {
+            assertEquals(10, reader.getMaxDepth());
+        }
+
+        readLimits.setMaxDepth(0);
+        try (final BitStreamReader reader = new ByteArrayBitStreamReader(data, 16, readLimits))
+        {
+            assertEquals(ReadLimits.UNLIMITED, reader.getMaxDepth());
+        }
+    }
+
+    @Test
+    public void recursiveRead() throws IOException
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(2);
+        try (final BitStreamReader reader = new ByteArrayBitStreamReader(new byte[16], 16, readLimits))
+        {
+            reader.enterRecursiveRead();
+            assertEquals(1, reader.getDepth());
+            reader.enterRecursiveRead();
+            assertEquals(2, reader.getDepth());
+
+            final IOException exception = assertThrows(IOException.class, () -> reader.enterRecursiveRead());
+            assertEquals("ByteArrayBitStreamReader: Depth limit exceeded while reading a recursive type!",
+                    exception.getMessage());
+            assertEquals(2, reader.getDepth());
+
+            reader.leaveRecursiveRead();
+            assertEquals(1, reader.getDepth());
+            reader.enterRecursiveRead();
+            assertEquals(2, reader.getDepth());
+            reader.leaveRecursiveRead();
+            reader.leaveRecursiveRead();
+            assertEquals(0, reader.getDepth());
+        }
+    }
+
+    @Test
+    public void recursiveReadUnlimited() throws IOException
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(ReadLimits.UNLIMITED);
+        try (final BitStreamReader reader = new ByteArrayBitStreamReader(new byte[16], 16, readLimits))
+        {
+            final long numLevels = ReadLimits.DEFAULT_MAX_DEPTH + 1;
+            for (long i = 0; i < numLevels; ++i)
+                reader.enterRecursiveRead();
+            assertEquals(numLevels, reader.getDepth());
+            for (long i = 0; i < numLevels; ++i)
+                reader.leaveRecursiveRead();
+            assertEquals(0, reader.getDepth());
+        }
+    }
+
+    @Test
     public void chargeArrayMemoryUnlimited() throws IOException
     {
         final ReadLimits readLimits = new ReadLimits();
