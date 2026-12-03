@@ -10,9 +10,40 @@ public class ReadLimitsTest
     @Test
     public void defaultValues()
     {
-        assertEquals(64L * 1024 * 1024, ReadLimits.DEFAULT_MEMORY_LIMIT_MIN);
-        assertEquals(1024L, ReadLimits.DEFAULT_MEMORY_LIMIT_FACTOR);
+        assertEquals(64L * 1024 * 1024, ReadLimits.BUILTIN_MEMORY_LIMIT_MIN);
+        assertEquals(1024L, ReadLimits.BUILTIN_MEMORY_LIMIT_FACTOR);
         assertEquals(Long.MAX_VALUE, ReadLimits.UNLIMITED);
+
+        // the tests run without the system properties
+        assertEquals(ReadLimits.BUILTIN_MEMORY_LIMIT_MIN, ReadLimits.DEFAULT_MEMORY_LIMIT_MIN);
+        assertEquals(ReadLimits.BUILTIN_MEMORY_LIMIT_FACTOR, ReadLimits.DEFAULT_MEMORY_LIMIT_FACTOR);
+    }
+
+    @Test
+    public void readDefault()
+    {
+        final String property = "zserio.test.readLimitsProperty";
+        try
+        {
+            System.clearProperty(property);
+            assertEquals(5, ReadLimits.readDefault(property, 5));
+
+            System.setProperty(property, "1000");
+            assertEquals(1000, ReadLimits.readDefault(property, 5));
+
+            System.setProperty(property, " 0 ");
+            assertEquals(0, ReadLimits.readDefault(property, 5));
+
+            System.setProperty(property, "-1");
+            assertEquals(5, ReadLimits.readDefault(property, 5));
+
+            System.setProperty(property, "64MiB");
+            assertEquals(5, ReadLimits.readDefault(property, 5));
+        }
+        finally
+        {
+            System.clearProperty(property);
+        }
     }
 
     @Test
