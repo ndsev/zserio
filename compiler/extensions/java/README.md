@@ -249,5 +249,17 @@ readLimits.setMemoryLimit(256L * 1024 * 1024); // fixed limit in bytes
 final SomeZserioObject object = SerializeUtil.deserialize(SomeZserioObject.class, bitBuffer, readLimits);
 ```
 
+The defaults can be set for the whole process by the following system properties, which are read once when
+`ReadLimits` is loaded. They apply to readers which the generated code creates itself (SQLite tables, services
+and pubsub) as well:
+
+| System property | Default | Meaning |
+| --------------- | ------- | ------- |
+| `zserio.readMemoryLimitMin` | `67108864` | Minimum memory limit in bytes |
+| `zserio.readMemoryLimitFactor` | `1024` | Memory limit as a multiple of the read buffer size |
+
+A value of 0 removes its part of the limit; when both values are 0, the memory limit is switched off. A value
+which is not a non-negative integer is ignored.
+
 Please note that the charged amount is an estimate, the memory really used can be higher. One reader charges
 every array it reads, also when the same data are read again after the bit position was set back.
