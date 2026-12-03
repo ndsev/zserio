@@ -3,21 +3,40 @@
 namespace
 {
 
+// converts python read limits (zserio.ReadLimits or None) to C++ read limits for a buffer of the given size
+zserio::ReadLimits toCppReadLimits(const py::object& optionalReadLimits, size_t bufferByteSize)
+{
+    zserio::ReadLimits readLimits;
+    if (!optionalReadLimits.is(py::none()))
+    {
+        // 0 never comes from the python limits, which return UNLIMITED when the limit is switched off
+        const uint64_t memoryLimit =
+                optionalReadLimits.attr("get_memory_limit")(bufferByteSize).cast<uint64_t>();
+        readLimits.setMemoryLimit(memoryLimit);
+    }
+
+    return readLimits;
+}
+
 std::unique_ptr<zserio::BitStreamReader> bitStreamReaderInit(const py::buffer_info& bufferInfo,
-            py::object optionalBitSize)
+            py::object optionalBitSize, const py::object& optionalReadLimits)
 {
     const uint8_t* buffer = static_cast<const uint8_t*>(bufferInfo.ptr);
+    const size_t bufferByteSize = static_cast<size_t>(bufferInfo.size);
+    const zserio::ReadLimits readLimits = toCppReadLimits(optionalReadLimits, bufferByteSize);
     if (!optionalBitSize.is(py::none()))
     {
         const size_t bitSize = optionalBitSize.cast<size_t>();
-        if ((bitSize + 7) / 8 > static_cast<size_t>(bufferInfo.size))
+        if ((bitSize + 7) / 8 > bufferByteSize)
             throw zserio::CppRuntimeException("BitStreamReader: Bit size out of range for given buffer!");
 
-        return std::make_unique<zserio::BitStreamReader>(buffer, bitSize, zserio::BitsTag());
+        return std::make_unique<zserio::BitStreamReader>(
+                buffer, bitSize, zserio::BitsTag(), zserio::ArrayPreallocation(), readLimits);
     }
     else
     {
-        return std::make_unique<zserio::BitStreamReader>(buffer, bufferInfo.size);
+        return std::make_unique<zserio::BitStreamReader>(
+                buffer, bufferByteSize, zserio::ArrayPreallocation(), readLimits);
     }
 }
 
@@ -29,12 +48,14 @@ namespace zserio_cpp
 void pybindBitStreamReader(py::module_ module)
 {
     py::class_<zserio::BitStreamReader>(module, "BitStreamReader")
-            .def(py::init([](const py::object& buffer, py::object bitsize) {
-                return bitStreamReaderInit(py::buffer(buffer).request(), bitsize);
-            }), py::arg("buffer"), py::arg("bitsize") = py::none(), py::keep_alive<1, 2>())
-            .def_static("from_bitbuffer", [](const zserio::BitBuffer& bitBuffer){
-                return std::make_unique<zserio::BitStreamReader>(bitBuffer);
-            }, py::keep_alive<0, 1>())
+            .def(py::init([](const py::object& buffer, py::object bitsize, const py::object& readLimits) {
+                return bitStreamReaderInit(py::buffer(buffer).request(), bitsize, readLimits);
+            }), py::arg("buffer"), py::arg("bitsize") = py::none(), py::kw_only(),
+                    py::arg("read_limits") = py::none(), py::keep_alive<1, 2>())
+            .def_static("from_bitbuffer", [](const zserio::BitBuffer& bitBuffer, const py::object& readLimits){
+                return std::make_unique<zserio::BitStreamReader>(bitBuffer, zserio::ArrayPreallocation(),
+                        toCppReadLimits(readLimits, (bitBuffer.getBitSize() + 7) / 8));
+            }, py::arg("bitbuffer"), py::kw_only(), py::arg("read_limits") = py::none(), py::keep_alive<0, 1>())
             .def("read_bits", [](zserio::BitStreamReader& self, py::int_ numbits){
                 return self.readBits64(numbits.cast<uint8_t>());
             })
@@ -80,6 +101,17 @@ void pybindBitStreamReader(py::module_ module)
                     })
             .def_property_readonly("buffer_bitsize",
                     &zserio::BitStreamReader::getBufferBitSize)
+            .def_property_readonly("memory_limit",
+                    &zserio::BitStreamReader::getMemoryLimit)
+            .def_property_readonly("memory_used",
+                    &zserio::BitStreamReader::getMemoryUsed)
+            .def("charge_array_memory", [](zserio::BitStreamReader& self, py::int_ numElements,
+                    py::int_ elementSize) {
+                // negative counts are not charged, as in the python implementation
+                if (numElements.cast<int64_t>() <= 0 || elementSize.cast<int64_t>() <= 0)
+                    return;
+                self.chargeArrayMemory(numElements.cast<size_t>(), elementSize.cast<size_t>());
+            })
             ;
 }
 
