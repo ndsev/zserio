@@ -35,9 +35,9 @@ cppcoreguidelines-pro-type-union-access:src/zserio/AnyHolder.h
 # is a raw pointer (e.g. 'const char*').
 cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/AnyHolder.h:60
 cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/CppRuntimeException.h:200
-cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/ZserioTreeCreator.h:382
-cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/ZserioTreeCreator.h:384
-cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/ZserioTreeCreator.h:386
+cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/ZserioTreeCreator.h:383
+cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/ZserioTreeCreator.h:385
+cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/ZserioTreeCreator.h:387
 # This is necessary for implementation of low level implementation of Span and StringView to mimic standard
 # C++17 'std::span' and 'std::string_view' abstractions.
 cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/Span.h:115
@@ -133,10 +133,10 @@ misc-no-recursion:src/zserio/Reflectable.h:1988
 misc-no-recursion:src/zserio/Walker.h:74
 misc-no-recursion:src/zserio/Walker.h:75
 misc-no-recursion:src/zserio/Walker.h:76
-misc-no-recursion:src/zserio/ZserioTreeCreator.h:26
-misc-no-recursion:src/zserio/ZserioTreeCreator.h:219
-misc-no-recursion:src/zserio/ZserioTreeCreator.h:348
-misc-no-recursion:src/zserio/ZserioTreeCreator.h:355
+misc-no-recursion:src/zserio/ZserioTreeCreator.h:27
+misc-no-recursion:src/zserio/ZserioTreeCreator.h:220
+misc-no-recursion:src/zserio/ZserioTreeCreator.h:349
+misc-no-recursion:src/zserio/ZserioTreeCreator.h:356
 
 # False positive, this is a template method.
 modernize-use-equals-default:src/zserio/Span.h:82
