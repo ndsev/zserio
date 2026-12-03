@@ -7,6 +7,10 @@ on:
         description: "Run all legs and checks, otherwise only the smoke run, see select_legs.yml"
         type: boolean
         required: true
+      arm64:
+        description: "Run one ARM leg in the smoke run, the quick check of a manual run asks for it"
+        type: boolean
+        default: false
 
 jobs:
   cpp:
@@ -294,14 +298,17 @@ jobs:
   # native linux arm64, the compiler versions are those of the cpp job since compiler_utils.cmake pins its
   # warnings as errors exceptions to them
   cpp-arm64:
-    # only in a full run, the smoke run skips it
-    if: ${{ inputs.full }}
+    # a full run runs both legs, the smoke run skips it unless 'arm64' asks for the gcc leg
+    if: ${{ inputs.full || inputs.arm64 }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-        - { gcc-version: "11", cxx-standard: "11", build-type: "Release" }
-        - { clang-version: "21", cxx-standard: "11", build-type: "Debug" }
+        include: ${{ fromJSON(inputs.full && '[
+            {"gcc-version":"11","cxx-standard":"11","build-type":"Release"},
+            {"clang-version":"21","cxx-standard":"11","build-type":"Debug"}
+          ]' || '[
+            {"gcc-version":"11","cxx-standard":"11","build-type":"Release"}
+          ]') }}
 
     runs-on: "ubuntu-24.04-arm"
     name: "\

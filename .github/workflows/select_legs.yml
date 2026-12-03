@@ -7,6 +7,10 @@ on:
         description: "Run all legs with all checks regardless of the event."
         type: boolean
         default: false
+      quick:
+        description: "In a manual run, run the smoke run instead of the full run, see below."
+        type: boolean
+        default: false
     outputs:
       zserio:
         value: ${{jobs.select.outputs.zserio}}
@@ -22,14 +26,23 @@ on:
         value: ${{jobs.select.outputs.xml}}
       full:
         value: ${{jobs.select.outputs.full}}
+      quick:
+        value: ${{jobs.select.outputs.quick}}
 
 # Pull requests and pushes to '*-ci' branches run only the legs their changed paths can affect,
 # all other events (pushes to master and release/**, manual runs) run all legs.
 #
-# 'full' is true for pushes to master and release/** and for manual runs, which run every leg of each language.
+# 'full' is true for pushes to master and release/** and for manual runs without 'quick', which run every leg
+# of each language.
 # Otherwise it is false and the language workflows run a smoke run: one Linux leg per language, without
 # Windows and without the extra and slow checks, a miss shows up on the next push to release/**.
 # The 'full' input selects all legs with 'full' true for any event, the release workflow uses it.
+#
+# The 'quick' input asks a manual run for the quick check: all legs with 'full' false, so the smoke run, and
+# 'quick' true, which the Linux workflow adds one ARM leg for and the Windows workflow runs only the compiler and
+# one MSVC C++ leg for. Start it in the Actions tab by "Run workflow" on the Linux or the Windows workflow with
+# "quick" ticked, or by: gh workflow run build_linux.yml --ref <branch> -f quick=true (build_windows.yml alike).
+# It has no effect on other events or together with 'full'; without it a manual run is a full run.
 jobs:
   select:
     runs-on: "ubuntu-22.04"
@@ -41,6 +54,7 @@ jobs:
       doc: ${{steps.select.outputs.doc}}
       xml: ${{steps.select.outputs.xml}}
       full: ${{steps.select.outputs.full}}
+      quick: ${{steps.select.outputs.quick}}
 
     steps:
     - name: "Checkout"
@@ -58,6 +72,7 @@ jobs:
         EVENT_NAME: ${{github.event_name}}
         REF_NAME: ${{github.ref_name}}
         FULL_INPUT: ${{inputs.full}}
+        QUICK_INPUT: ${{inputs.quick}}
         PULL_REQUEST_BASE_SHA: ${{github.event.pull_request.base.sha}}
         PUSH_BEFORE_SHA: ${{github.event.before}}
       run: |
@@ -80,11 +95,19 @@ jobs:
         fi
 
         FULL=false
-        if [[ "${FULL_INPUT}" == "true" || "${EVENT_NAME}" == "workflow_dispatch" ||
-              ( "${EVENT_NAME}" == "push" && ( "${REF_NAME}" == "master" || "${REF_NAME}" == release/* ) ) ]] ; then
+        QUICK=false
+        if [[ "${FULL_INPUT}" == "true" ]] ; then
+            FULL=true
+        elif [[ "${EVENT_NAME}" == "workflow_dispatch" ]] ; then
+            if [[ "${QUICK_INPUT}" == "true" ]] ; then
+                QUICK=true
+            else
+                FULL=true
+            fi
+        elif [[ "${EVENT_NAME}" == "push" && ( "${REF_NAME}" == "master" || "${REF_NAME}" == release/* ) ]] ; then
             FULL=true
         fi
-        SELECTION="${SELECTION}"$'\n'"full=${FULL}"
+        SELECTION="${SELECTION}"$'\n'"full=${FULL}"$'\n'"quick=${QUICK}"
 
         echo "Selected legs:"
         echo "${SELECTION}"
