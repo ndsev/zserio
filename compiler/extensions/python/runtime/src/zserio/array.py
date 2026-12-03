@@ -341,6 +341,7 @@ class Array:
             element_size = self._array_traits.bitsizeof()
             remaining_bits = reader.buffer_bitsize - reader.bitposition
             read_size = remaining_bits // element_size
+            reader.charge_array_memory(read_size, ARRAY_ELEMENT_SIZE)
             for _ in range(read_size):
                 # we know that no traits NEEDS_READ_INDEX here
                 append(array_traits_read(reader))
@@ -354,6 +355,8 @@ class Array:
                 element_size = self._array_traits.bitsizeof()
                 if reader.bitposition + read_size * element_size > reader.buffer_bitsize:
                     raise PythonRuntimeException("BitStreamReader: Reading beyond the stream end!")
+
+            reader.charge_array_memory(read_size, ARRAY_ELEMENT_SIZE)
 
             if self._check_offset_method is not None:
                 check_offset = self._check_offset_method
