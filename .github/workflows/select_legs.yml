@@ -62,7 +62,7 @@ jobs:
       with:
         fetch-depth: 0
 
-    - name: "Test leg selection"
+    - name: "Test leg and run selection"
       run: |
         .github/scripts/test_select_legs.sh
 
@@ -94,20 +94,8 @@ jobs:
             SELECTION="$(printf "%s=true\n" zserio cpp java python doc xml)"
         fi
 
-        FULL=false
-        QUICK=false
-        if [[ "${FULL_INPUT}" == "true" ]] ; then
-            FULL=true
-        elif [[ "${EVENT_NAME}" == "workflow_dispatch" ]] ; then
-            if [[ "${QUICK_INPUT}" == "true" ]] ; then
-                QUICK=true
-            else
-                FULL=true
-            fi
-        elif [[ "${EVENT_NAME}" == "push" && ( "${REF_NAME}" == "master" || "${REF_NAME}" == release/* ) ]] ; then
-            FULL=true
-        fi
-        SELECTION="${SELECTION}"$'\n'"full=${FULL}"$'\n'"quick=${QUICK}"
+        SELECTION="${SELECTION}"$'\n'"$(.github/scripts/select_run.sh "${EVENT_NAME}" "${REF_NAME}" \
+                "${FULL_INPUT}" "${QUICK_INPUT}")"
 
         echo "Selected legs:"
         echo "${SELECTION}"

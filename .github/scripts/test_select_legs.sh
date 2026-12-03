@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 
-# Tests select_legs.sh: each case feeds changed paths and compares the selected legs.
+# Tests select_legs.sh: each case feeds changed paths and compares the selected legs,
+# and select_run.sh: each case gives an event and the inputs and compares the kind of run.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SELECT_LEGS="${SCRIPT_DIR}/select_legs.sh"
+SELECT_RUN="${SCRIPT_DIR}/select_run.sh"
 
 NUM_PASSED=0
 NUM_FAILED=0
@@ -26,6 +28,29 @@ check()
 
     local ACTUAL
     ACTUAL="$(printf "%s\n" "$@" | "${SELECT_LEGS}")"$'\n'
+
+    if [[ "${ACTUAL}" == "${EXPECTED}" ]] ; then
+        echo "PASSED: ${NAME}"
+        NUM_PASSED=$((NUM_PASSED + 1))
+    else
+        echo "FAILED: ${NAME}"
+        echo "  expected: $(echo "${EXPECTED}" | tr "\n" " ")"
+        echo "  actual:   $(echo "${ACTUAL}" | tr "\n" " ")"
+        NUM_FAILED=$((NUM_FAILED + 1))
+    fi
+}
+
+# check_run <name> <expected "full", "quick" or "smoke"> <event name> <ref name> <full input> <quick input>
+check_run()
+{
+    local NAME="$1"; shift
+    local EXPECTED_RUN="$1"; shift
+
+    local EXPECTED="full=$( [[ "${EXPECTED_RUN}" == "full" ]] && echo true || echo false )"$'\n'
+    EXPECTED+="quick=$( [[ "${EXPECTED_RUN}" == "quick" ]] && echo true || echo false )"
+
+    local ACTUAL
+    ACTUAL="$("${SELECT_RUN}" "$@")"
 
     if [[ "${ACTUAL}" == "${EXPECTED}" ]] ; then
         echo "PASSED: ${NAME}"
@@ -68,6 +93,16 @@ check "java and xml changes run both" "zserio java xml" \
 check "docs with core change runs all legs" "${ALL}" \
         doc/ZserioUserGuide.md compiler/core/build.xml
 check "no changes runs no legs" "none"
+
+check_run "pull request is the smoke run" "smoke" pull_request 42/merge "" ""
+check_run "push to a ci branch is the smoke run" "smoke" push issue-1-ci "" ""
+check_run "push to another branch is the smoke run" "smoke" push issue-1 "" ""
+check_run "push to master is a full run" "full" push master "" ""
+check_run "push to a release branch is a full run" "full" push release/2.18 "" ""
+check_run "manual run is a full run" "full" workflow_dispatch issue-1 "" false
+check_run "manual run with quick is the quick check" "quick" workflow_dispatch issue-1 "" true
+check_run "release workflow's call with full is a full run" "full" push v2.18.0 true false
+check_run "full wins over quick" "full" workflow_dispatch issue-1 true true
 
 echo
 echo "${NUM_PASSED} passed, ${NUM_FAILED} failed"
