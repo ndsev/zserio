@@ -5,40 +5,55 @@ name: Windows
 on:
   push:
     branches: [ master, 'release/**' ]
+  # a manual run is a full run, with "quick" it is the quick check: one compiler leg and one MSVC C++ leg, start
+  # it by "Run workflow" in the Actions tab or by gh workflow run build_windows.yml --ref <branch> -f quick=true
   workflow_dispatch:
+    inputs:
+      quick:
+        description: "Quick check: the compiler and one MSVC C++ leg instead of the full run"
+        type: boolean
+        default: false
 
 jobs:
   legs:
     uses: "./.github/workflows/select_legs.yml"
+    with:
+      quick: ${{ inputs.quick == true }}
 
   zserio:
     needs: [legs]
     if: needs.legs.outputs.zserio == 'true'
     uses: "./.github/workflows/build_windows_zserio.yml"
+    with:
+      full: ${{ needs.legs.outputs.full == 'true' }}
 
   cpp:
     needs: [legs, zserio]
     if: needs.legs.outputs.cpp == 'true'
     uses: "./.github/workflows/build_windows_cpp.yml"
+    with:
+      full: ${{ needs.legs.outputs.full == 'true' }}
+  # the other legs and the release run only in a full run, the quick check skips them
   java:
     needs: [legs, zserio]
-    if: needs.legs.outputs.java == 'true'
+    if: needs.legs.outputs.java == 'true' && needs.legs.outputs.full == 'true'
     uses: "./.github/workflows/build_windows_java.yml"
   python:
     needs: [legs, zserio]
-    if: needs.legs.outputs.python == 'true'
+    if: needs.legs.outputs.python == 'true' && needs.legs.outputs.full == 'true'
     uses: "./.github/workflows/build_windows_python.yml"
   doc:
     needs: [legs, zserio]
-    if: needs.legs.outputs.doc == 'true'
+    if: needs.legs.outputs.doc == 'true' && needs.legs.outputs.full == 'true'
     uses: "./.github/workflows/build_windows_doc.yml"
   xml:
     needs: [legs, zserio]
-    if: needs.legs.outputs.xml == 'true'
+    if: needs.legs.outputs.xml == 'true' && needs.legs.outputs.full == 'true'
     uses: "./.github/workflows/build_windows_xml.yml"
 
   release:
-    needs: [cpp, java, python, doc, xml]
+    needs: [legs, cpp, java, python, doc, xml]
+    if: needs.legs.outputs.full == 'true'
     runs-on: "windows-2022"
     steps:
     - name: Install dependencies

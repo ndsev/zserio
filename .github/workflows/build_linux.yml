@@ -5,7 +5,15 @@ on:
     branches: [ master, 'release/**', '*-ci' ]
   pull_request:
     branches: [ master, 'release/**', '*-ci' ]
+  # a manual run is a full run, with "quick" it is the quick check: the smoke run of a pull request on all legs
+  # plus one ARM leg, start it by "Run workflow" in the Actions tab or by
+  # gh workflow run build_linux.yml --ref <branch> -f quick=true, see select_legs.yml
   workflow_dispatch:
+    inputs:
+      quick:
+        description: "Quick check: one leg per language and one ARM leg instead of the full run"
+        type: boolean
+        default: false
   # the release workflow builds the release artifacts by this workflow
   workflow_call:
     inputs:
@@ -19,6 +27,7 @@ jobs:
     uses: "./.github/workflows/select_legs.yml"
     with:
       full: ${{ inputs.full == true }}
+      quick: ${{ inputs.quick == true }}
 
   zserio:
     needs: [legs]
@@ -33,6 +42,7 @@ jobs:
     uses: "./.github/workflows/build_linux_cpp.yml"
     with:
       full: ${{ needs.legs.outputs.full == 'true' }}
+      arm64: ${{ needs.legs.outputs.quick == 'true' }}
   java:
     needs: [legs, zserio]
     if: needs.legs.outputs.java == 'true'

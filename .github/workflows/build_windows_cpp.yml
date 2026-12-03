@@ -2,30 +2,35 @@ name: Windows C++
 
 on:
   workflow_call:
+    inputs:
+      full:
+        description: "Run all legs, otherwise only one MSVC leg for the quick check, see select_legs.yml"
+        type: boolean
+        required: true
 
 jobs:
   cpp:
     strategy:
       fail-fast: false
       matrix:
-        include:
-        - { os: "windows-2022", msvc-toolset: "v141", cxx-standard: "11", build-type: "Release" }
-        - { os: "windows-2022", msvc-toolset: "v141", cxx-standard: "11", build-type: "Debug" }
-
-        - { os: "windows-2022", mingw-version: "7.5.0", cxx-standard: "11", build-type: "Release" }
-        - { os: "windows-2022", mingw-version: "7.5.0", cxx-standard: "11", build-type: "Debug" }
-
-        - { os: "windows-2022", msvc-toolset: "v142", cxx-standard: "11", build-type: "Release" }
-        - { os: "windows-2022", msvc-toolset: "v142", cxx-standard: "11", build-type: "Debug" }
-
-        - { os: "windows-2022", mingw-version: "9.4.0", cxx-standard: "11", build-type: "Release" }
-        - { os: "windows-2022", mingw-version: "9.4.0", cxx-standard: "11", build-type: "Debug" }
-
-        - { os: "windows-2022", msvc-toolset: "v142", cxx-standard: "17", build-type: "Release" }
-        - { os: "windows-2022", msvc-toolset: "v142", cxx-standard: "17", build-type: "Debug" }
-
-        - { os: "windows-2022", mingw-version: "9.4.0", cxx-standard: "17", build-type: "Release" }
-        - { os: "windows-2022", mingw-version: "9.4.0", cxx-standard: "17", build-type: "Debug" }
+        # the quick check tests only the MSVC v142 C++11 Debug leg: v142 is preinstalled while v141 is not,
+        # and the leg skips the API compatibility check and the benchmarks of the Release legs
+        include: ${{ fromJSON(inputs.full && '[
+            {"os":"windows-2022","msvc-toolset":"v141","cxx-standard":"11","build-type":"Release"},
+            {"os":"windows-2022","msvc-toolset":"v141","cxx-standard":"11","build-type":"Debug"},
+            {"os":"windows-2022","mingw-version":"7.5.0","cxx-standard":"11","build-type":"Release"},
+            {"os":"windows-2022","mingw-version":"7.5.0","cxx-standard":"11","build-type":"Debug"},
+            {"os":"windows-2022","msvc-toolset":"v142","cxx-standard":"11","build-type":"Release"},
+            {"os":"windows-2022","msvc-toolset":"v142","cxx-standard":"11","build-type":"Debug"},
+            {"os":"windows-2022","mingw-version":"9.4.0","cxx-standard":"11","build-type":"Release"},
+            {"os":"windows-2022","mingw-version":"9.4.0","cxx-standard":"11","build-type":"Debug"},
+            {"os":"windows-2022","msvc-toolset":"v142","cxx-standard":"17","build-type":"Release"},
+            {"os":"windows-2022","msvc-toolset":"v142","cxx-standard":"17","build-type":"Debug"},
+            {"os":"windows-2022","mingw-version":"9.4.0","cxx-standard":"17","build-type":"Release"},
+            {"os":"windows-2022","mingw-version":"9.4.0","cxx-standard":"17","build-type":"Debug"}
+          ]' || '[
+            {"os":"windows-2022","msvc-toolset":"v142","cxx-standard":"11","build-type":"Debug"}
+          ]') }}
 
     runs-on: ${{matrix.os}}
     name: "\
