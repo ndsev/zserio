@@ -447,7 +447,8 @@ public final class Array implements Comparable<Array>
         final int arraySize = rawArray.size();
         if (index >= arraySize)
         {
-            final int newArraySize = (index * 2 > readSize) ? readSize : index * 2;
+            // index is compared with the half of readSize to prevent integer overflow of index * 2
+            final int newArraySize = (index > readSize / 2) ? readSize : Math.max(index * 2, index + 1);
             rawArray.resize(newArraySize);
         }
         rawArray.setElement(element, index);
