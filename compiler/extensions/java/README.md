@@ -227,7 +227,7 @@ to choose a suitable limit for your application!
 
 ### Read Limits
 
-Each reader limits the memory that reading can create. Before the first element of a packed array is read,
+Each reader limits the memory that reading can create. Before the first element of any array is read,
 the reader charges the number of elements multiplied by the size of one element in memory against its memory
 limit. The size of one element is the width of a primitive element, 8 bytes for an element of an enum type
 and 24 bytes for any other object element. A read which would exceed the limit throws `IOException` with
