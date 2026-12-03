@@ -10,6 +10,7 @@ TEST(ReadLimitsTest, defaultValues)
 {
     ASSERT_EQ(UINT64_C(64) * 1024 * 1024, ReadLimits::DEFAULT_MEMORY_LIMIT_MIN);
     ASSERT_EQ(UINT64_C(1024), ReadLimits::DEFAULT_MEMORY_LIMIT_FACTOR);
+    ASSERT_EQ(UINT64_C(256), ReadLimits::DEFAULT_MAX_DEPTH);
     ASSERT_EQ(std::numeric_limits<uint64_t>::max(), ReadLimits::UNLIMITED);
 }
 
@@ -42,16 +43,44 @@ TEST(ReadLimitsTest, setMemoryLimit)
     ASSERT_EQ(ReadLimits::UNLIMITED, readLimits.getMemoryLimit(1024 * 1024));
 }
 
+TEST(ReadLimitsTest, defaultMaxDepth)
+{
+    const ReadLimits readLimits;
+    ASSERT_EQ(ReadLimits::DEFAULT_MAX_DEPTH, readLimits.getMaxDepth());
+}
+
+TEST(ReadLimitsTest, setMaxDepth)
+{
+    ReadLimits readLimits;
+    readLimits.setMaxDepth(10);
+    ASSERT_EQ(10, readLimits.getMaxDepth());
+
+    readLimits.setMaxDepth(ReadLimits::UNLIMITED);
+    ASSERT_EQ(ReadLimits::UNLIMITED, readLimits.getMaxDepth());
+
+    readLimits.setMaxDepth(0);
+    ASSERT_EQ(ReadLimits::UNLIMITED, readLimits.getMaxDepth());
+
+    // the memory limit is independent of the maximum depth
+    readLimits.setMaxDepth(10);
+    readLimits.setMemoryLimit(1000);
+    ASSERT_EQ(10, readLimits.getMaxDepth());
+    ASSERT_EQ(1000, readLimits.getMemoryLimit(0));
+}
+
 TEST(ReadLimitsTest, copy)
 {
     ReadLimits readLimits;
     readLimits.setMemoryLimit(1000);
+    readLimits.setMaxDepth(10);
     const ReadLimits readLimitsCopy(readLimits);
     ASSERT_EQ(1000, readLimitsCopy.getMemoryLimit(1024 * 1024));
+    ASSERT_EQ(10, readLimitsCopy.getMaxDepth());
 
     ReadLimits readLimitsAssigned;
     readLimitsAssigned = readLimits;
     ASSERT_EQ(1000, readLimitsAssigned.getMemoryLimit(1024 * 1024));
+    ASSERT_EQ(10, readLimitsAssigned.getMaxDepth());
 }
 
 TEST(ReadLimitsTest, calcReadMemoryLimit)

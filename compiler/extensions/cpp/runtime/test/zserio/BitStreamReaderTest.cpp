@@ -283,4 +283,120 @@ TEST_F(BitStreamReaderTest, chargeArrayMemoryUnlimited)
     ASSERT_EQ(static_cast<uint64_t>(maxSize), reader.getMemoryUsed());
 }
 
+TEST_F(BitStreamReaderTest, defaultMaxDepth)
+{
+    ASSERT_EQ(ReadLimits::DEFAULT_MAX_DEPTH, m_reader.getMaxDepth());
+    ASSERT_EQ(0, m_reader.getDepth());
+}
+
+TEST_F(BitStreamReaderTest, constructorsWithMaxDepth)
+{
+    ReadLimits readLimits;
+    readLimits.setMaxDepth(10);
+    const std::array<uint8_t, 3> data = {0xAE, 0xEA, 0x80};
+
+    {
+        BitStreamReader reader(data.data(), data.size(), ArrayPreallocation(), readLimits);
+        ASSERT_EQ(10, reader.getMaxDepth());
+    }
+    {
+        BitStreamReader reader(Span<const uint8_t>(data), ArrayPreallocation(), readLimits);
+        ASSERT_EQ(10, reader.getMaxDepth());
+    }
+    {
+        BitStreamReader reader(Span<const uint8_t>(data), 17, ArrayPreallocation(), readLimits);
+        ASSERT_EQ(10, reader.getMaxDepth());
+    }
+    {
+        BitStreamReader reader(data.data(), 17, BitsTag(), ArrayPreallocation(), readLimits);
+        ASSERT_EQ(10, reader.getMaxDepth());
+    }
+    {
+        const BitBuffer bitBuffer(data.data(), 17);
+        BitStreamReader reader(bitBuffer, ArrayPreallocation(), readLimits);
+        ASSERT_EQ(10, reader.getMaxDepth());
+    }
+
+    readLimits.setMaxDepth(0);
+    BitStreamReader reader(data.data(), data.size(), ArrayPreallocation(), readLimits);
+    ASSERT_EQ(ReadLimits::UNLIMITED, reader.getMaxDepth());
+}
+
+TEST_F(BitStreamReaderTest, recursiveRead)
+{
+    ReadLimits readLimits;
+    readLimits.setMaxDepth(2);
+    BitStreamReader reader(m_byteBuffer.data(), m_byteBuffer.size(), ArrayPreallocation(), readLimits);
+
+    reader.enterRecursiveRead();
+    ASSERT_EQ(1, reader.getDepth());
+    reader.enterRecursiveRead();
+    ASSERT_EQ(2, reader.getDepth());
+
+    try
+    {
+        reader.enterRecursiveRead();
+        FAIL() << "Expected CppRuntimeException!";
+    }
+    catch (const CppRuntimeException& exception)
+    {
+        ASSERT_STREQ("BitStreamReader: Depth limit exceeded while reading a recursive type!", exception.what());
+    }
+    ASSERT_EQ(2, reader.getDepth());
+
+    reader.leaveRecursiveRead();
+    ASSERT_EQ(1, reader.getDepth());
+    reader.enterRecursiveRead();
+    ASSERT_EQ(2, reader.getDepth());
+    reader.leaveRecursiveRead();
+    reader.leaveRecursiveRead();
+    ASSERT_EQ(0, reader.getDepth());
+}
+
+TEST_F(BitStreamReaderTest, recursiveReadUnlimited)
+{
+    ReadLimits readLimits;
+    readLimits.setMaxDepth(ReadLimits::UNLIMITED);
+    BitStreamReader reader(m_byteBuffer.data(), m_byteBuffer.size(), ArrayPreallocation(), readLimits);
+
+    const size_t numLevels = static_cast<size_t>(ReadLimits::DEFAULT_MAX_DEPTH) + 1;
+    for (size_t i = 0; i < numLevels; ++i)
+    {
+        reader.enterRecursiveRead();
+    }
+    ASSERT_EQ(numLevels, reader.getDepth());
+    for (size_t i = 0; i < numLevels; ++i)
+    {
+        reader.leaveRecursiveRead();
+    }
+    ASSERT_EQ(0, reader.getDepth());
+}
+
+TEST_F(BitStreamReaderTest, readDepthGuard)
+{
+    ReadLimits readLimits;
+    readLimits.setMaxDepth(1);
+    BitStreamReader reader(m_byteBuffer.data(), m_byteBuffer.size(), ArrayPreallocation(), readLimits);
+
+    {
+        detail::ReadDepthGuard guard(reader);
+        ASSERT_EQ(1, reader.getDepth());
+        ASSERT_THROW(detail::ReadDepthGuard innerGuard(reader), CppRuntimeException);
+        ASSERT_EQ(1, reader.getDepth());
+    }
+    ASSERT_EQ(0, reader.getDepth());
+
+    // the level is left also when the read ends by an exception
+    try
+    {
+        detail::ReadDepthGuard guard(reader);
+        reader.setBitPosition(m_byteBuffer.size() * 8 - 8);
+        reader.readBits(32);
+        FAIL() << "Expected CppRuntimeException!";
+    }
+    catch (const CppRuntimeException&)
+    {}
+    ASSERT_EQ(0, reader.getDepth());
+}
+
 } // namespace zserio
