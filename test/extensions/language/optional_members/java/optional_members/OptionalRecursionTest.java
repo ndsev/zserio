@@ -6,9 +6,11 @@ import java.io.IOException;
 
 import org.junit.jupiter.api.Test;
 
+import zserio.runtime.ZserioError;
 import zserio.runtime.io.BitBuffer;
 import zserio.runtime.io.BitStreamReader;
 import zserio.runtime.io.ByteArrayBitStreamReader;
+import zserio.runtime.io.ReadLimits;
 import zserio.runtime.io.SerializeUtil;
 
 import optional_members.optional_recursion.Block;
@@ -206,4 +208,41 @@ public class OptionalRecursionTest
 
     private static short[] BLOCK1_DATA = {1, 2, 3, 4, 5, 6};
     private static short[] BLOCK2_DATA = {10, 9, 8, 7};
+
+    @Test
+    public void readMaxDepth()
+    {
+        // each nested block is one level
+        final int numNestedBlocks = 10;
+        final Block block = createBlockChain(numNestedBlocks);
+        final BitBuffer bitBuffer = SerializeUtil.serialize(block);
+
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(numNestedBlocks);
+        assertEquals(block, SerializeUtil.deserialize(Block.class, bitBuffer, readLimits, (short)1));
+
+        readLimits.setMaxDepth(numNestedBlocks - 1);
+        final ZserioError error = assertThrows(ZserioError.class,
+                () -> SerializeUtil.deserialize(Block.class, bitBuffer, readLimits, (short)1));
+        assertEquals("ByteArrayBitStreamReader: Depth limit exceeded while reading a recursive type!",
+                error.getCause().getCause().getMessage());
+    }
+
+    @Test
+    public void readDefaultMaxDepth()
+    {
+        final Block block = createBlockChain((int)ReadLimits.DEFAULT_MAX_DEPTH);
+        final BitBuffer bitBuffer = SerializeUtil.serialize(block);
+        assertEquals(block, SerializeUtil.deserialize(Block.class, bitBuffer, (short)1));
+    }
+
+    // a chain of blocks with one data byte each, the given number of blocks nested in the first one
+    private static Block createBlockChain(int numNestedBlocks)
+    {
+        Block block = new Block((short)1, new short[] {0}, (short)0, null);
+        for (int i = 0; i < numNestedBlocks; ++i)
+            block = new Block((short)1, new short[] {(short)((i + 1) & 0xFF)}, (short)1, block);
+
+        return block;
+    }
 }

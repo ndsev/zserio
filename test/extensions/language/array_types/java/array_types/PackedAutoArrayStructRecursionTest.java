@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import zserio.runtime.ZserioError;
 import zserio.runtime.io.BitBuffer;
 import zserio.runtime.io.ByteArrayBitStreamWriter;
+import zserio.runtime.io.ReadLimits;
 import zserio.runtime.io.SerializeUtil;
 
 import array_types.packed_auto_array_struct_recursion.PackedAutoArrayRecursion;
@@ -187,4 +188,49 @@ public class PackedAutoArrayStructRecursionTest
     private static final short AUTO_ARRAY_LENGTH1 = 1;
     private static final short AUTO_ARRAY_LENGTH2 = 5;
     private static final short AUTO_ARRAY_LENGTH3 = 10;
+
+    @Test
+    public void readMaxDepth()
+    {
+        // the packed array of each object is one level, also the empty array of the last one
+        final int numNestedObjects = 10;
+        final PackedAutoArrayRecursion packedAutoArrayRecursion = createChain(numNestedObjects);
+        final BitBuffer bitBuffer = SerializeUtil.serialize(packedAutoArrayRecursion);
+
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(numNestedObjects + 1);
+        assertEquals(packedAutoArrayRecursion,
+                SerializeUtil.deserialize(PackedAutoArrayRecursion.class, bitBuffer, readLimits));
+
+        readLimits.setMaxDepth(numNestedObjects);
+        final ZserioError error = assertThrows(ZserioError.class,
+                () -> SerializeUtil.deserialize(PackedAutoArrayRecursion.class, bitBuffer, readLimits));
+        assertEquals("ByteArrayBitStreamReader: Depth limit exceeded while reading a recursive type!",
+                error.getCause().getCause().getMessage());
+    }
+
+    @Test
+    public void readDefaultMaxDepth()
+    {
+        final PackedAutoArrayRecursion packedAutoArrayRecursion =
+                createChain((int)ReadLimits.DEFAULT_MAX_DEPTH - 1);
+        final BitBuffer bitBuffer = SerializeUtil.serialize(packedAutoArrayRecursion);
+        assertEquals(
+                packedAutoArrayRecursion, SerializeUtil.deserialize(PackedAutoArrayRecursion.class, bitBuffer));
+    }
+
+    // a chain of objects, each one the only element of the packed array of its parent, the last one with an
+    // empty array
+    private static PackedAutoArrayRecursion createChain(int numNestedObjects)
+    {
+        PackedAutoArrayRecursion object =
+                new PackedAutoArrayRecursion((short)0, new PackedAutoArrayRecursion[0]);
+        for (int i = 0; i < numNestedObjects; ++i)
+        {
+            object = new PackedAutoArrayRecursion(
+                    (short)((i + 1) & 0xFF), new PackedAutoArrayRecursion[] {object});
+        }
+
+        return object;
+    }
 }

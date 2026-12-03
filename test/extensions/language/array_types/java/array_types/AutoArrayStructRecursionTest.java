@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import zserio.runtime.ZserioError;
 import zserio.runtime.io.BitBuffer;
 import zserio.runtime.io.ByteArrayBitStreamWriter;
+import zserio.runtime.io.ReadLimits;
 import zserio.runtime.io.SerializeUtil;
 
 import array_types.auto_array_struct_recursion.AutoArrayRecursion;
@@ -143,4 +144,45 @@ public class AutoArrayStructRecursionTest
     private static final String BLOB_NAME_BASE = "auto_array_struct_recursion_";
     private static final short AUTO_ARRAY_LENGTH1 = 5;
     private static final short AUTO_ARRAY_LENGTH2 = 10;
+
+    @Test
+    public void readMaxDepth()
+    {
+        // the array of each object is one level, also the empty array of the last one
+        final int numNestedObjects = 10;
+        final AutoArrayRecursion autoArrayRecursion = createChain(numNestedObjects);
+        final BitBuffer bitBuffer = SerializeUtil.serialize(autoArrayRecursion);
+
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(numNestedObjects + 1);
+        assertEquals(
+                autoArrayRecursion, SerializeUtil.deserialize(AutoArrayRecursion.class, bitBuffer, readLimits));
+
+        readLimits.setMaxDepth(numNestedObjects);
+        final ZserioError error = assertThrows(ZserioError.class,
+                () -> SerializeUtil.deserialize(AutoArrayRecursion.class, bitBuffer, readLimits));
+        assertEquals("ByteArrayBitStreamReader: Depth limit exceeded while reading a recursive type!",
+                error.getCause().getCause().getMessage());
+    }
+
+    @Test
+    public void readDefaultMaxDepth()
+    {
+        final AutoArrayRecursion autoArrayRecursion = createChain((int)ReadLimits.DEFAULT_MAX_DEPTH - 1);
+        final BitBuffer bitBuffer = SerializeUtil.serialize(autoArrayRecursion);
+        assertEquals(autoArrayRecursion, SerializeUtil.deserialize(AutoArrayRecursion.class, bitBuffer));
+    }
+
+    // a chain of objects, each one the only element of the array of its parent, the last one with an empty
+    // array
+    private static AutoArrayRecursion createChain(int numNestedObjects)
+    {
+        AutoArrayRecursion object = new AutoArrayRecursion((short)0, new AutoArrayRecursion[0]);
+        for (int i = 0; i < numNestedObjects; ++i)
+        {
+            object = new AutoArrayRecursion((short)((i + 1) & 0xFF), new AutoArrayRecursion[] {object});
+        }
+
+        return object;
+    }
 }

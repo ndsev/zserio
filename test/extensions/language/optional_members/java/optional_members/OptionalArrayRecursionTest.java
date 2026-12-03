@@ -7,9 +7,11 @@ import java.io.IOException;
 
 import org.junit.jupiter.api.Test;
 
+import zserio.runtime.ZserioError;
 import zserio.runtime.io.BitBuffer;
 import zserio.runtime.io.BitStreamReader;
 import zserio.runtime.io.ByteArrayBitStreamReader;
+import zserio.runtime.io.ReadLimits;
 import zserio.runtime.io.SerializeUtil;
 
 import optional_members.optional_array_recursion.Employee;
@@ -257,4 +259,45 @@ public class OptionalArrayRecursionTest
     private static final int DEVELOPER1_BIT_SIZE = EMPLOYEE_DEVELOPER1_NAME.length() * 8 + 32;
     private static final int TEAM_LEAD_BIT_SIZE = EMPLOYEE_TEAM_LEAD_NAME.length() * 8 + 32 + 8 +
             DEVELOPER1_BIT_SIZE + EMPLOYEE_DEVELOPER2_NAME.length() * 8 + 32;
+
+    @Test
+    public void readMaxDepth()
+    {
+        // the array of team members of each team lead is one level
+        final int numTeamLeads = 10;
+        final Employee teamLead = createTeamLeadChain(numTeamLeads);
+        final BitBuffer bitBuffer = SerializeUtil.serialize(teamLead);
+
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(numTeamLeads);
+        assertEquals(teamLead, SerializeUtil.deserialize(Employee.class, bitBuffer, readLimits));
+
+        readLimits.setMaxDepth(numTeamLeads - 1);
+        final ZserioError error = assertThrows(
+                ZserioError.class, () -> SerializeUtil.deserialize(Employee.class, bitBuffer, readLimits));
+        assertEquals("ByteArrayBitStreamReader: Depth limit exceeded while reading a recursive type!",
+                error.getCause().getCause().getMessage());
+    }
+
+    @Test
+    public void readDefaultMaxDepth()
+    {
+        final Employee teamLead = createTeamLeadChain((int)ReadLimits.DEFAULT_MAX_DEPTH);
+        final BitBuffer bitBuffer = SerializeUtil.serialize(teamLead);
+        assertEquals(teamLead, SerializeUtil.deserialize(Employee.class, bitBuffer));
+    }
+
+    // a chain of team leads, each one leading the next one, the last one leading one developer
+    private static Employee createTeamLeadChain(int numTeamLeads)
+    {
+        Employee employee = createEmployee("developer", 1000, Title.DEVELOPER);
+        for (int i = 0; i < numTeamLeads; ++i)
+        {
+            final Employee teamLead = createEmployee("team lead", 2000 + i, Title.TEAM_LEAD);
+            teamLead.setTeamMembers(new Employee[] {employee});
+            employee = teamLead;
+        }
+
+        return employee;
+    }
 }
