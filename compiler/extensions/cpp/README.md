@@ -50,6 +50,8 @@ For a **quick start** see the [C++ Tutorial](https://github.com/ndsev/zserio-tut
 
 &nbsp; &nbsp; &nbsp; &nbsp; [Read Limits](#read-limits)
 
+&nbsp; &nbsp; &nbsp; &nbsp; [Division in Expressions](#division-in-expressions)
+
 [Compatibility Check](#compatibility-check)
 
 [Optimizations](#optimizations)
@@ -420,6 +422,10 @@ a `zserio::CppRuntimeException` during parsing of binary data:
 | `BitStreamReader.cpp` | `readString()` | "BitStreamReader: String size exceeds available buffer!" | Throws when the stored string size is greater than remaining bits in the stream. |
 | `BitStreamReader.cpp` | `chargeArrayMemory()` | "BitStreamReader: Memory limit exceeded while reading an array!" | Throws when reading an array would create more memory than the memory limit of the reader allows. See [Read Limits](#read-limits). |
 | `BitStreamReader.cpp` | `enterRecursiveRead()` | "BitStreamReader: Depth limit exceeded while reading a recursive type!" | Throws when data of a recursive type are nested deeper than the maximum depth of the reader allows. See [Read Limits](#read-limits). |
+| `CheckedDivision.cpp` | `throwDivisionByZero()` | "Division by zero in an expression!" | Throws when an expression of the schema divides by a value which is zero. See [Division in Expressions](#division-in-expressions). |
+| `CheckedDivision.cpp` | `throwModuloByZero()` | "Modulo by zero in an expression!" | Throws when an expression of the schema takes the modulo by a value which is zero. See [Division in Expressions](#division-in-expressions). |
+| `CheckedDivision.cpp` | `throwDivisionOverflow()` | "Overflow of a signed division in an expression!" | Throws when an expression of the schema divides the most negative value of a signed type by minus one. See [Division in Expressions](#division-in-expressions). |
+| `CheckedDivision.cpp` | `throwModuloOverflow()` | "Overflow of a signed modulo in an expression!" | Throws when an expression of the schema takes the modulo of the most negative value of a signed type by minus one. See [Division in Expressions](#division-in-expressions). |
 | `OptionalHolder.h` | `throwNonPresentException()` | "Trying to access value of non-present optional field!" | Throws if optional value is not present during access. This could happen only in case of data inconsistency when optional field is not present in the stream and there is a reference to it in some expression. |
 | Generated Sources | Object read constructor | "Read: Wrong offset for field [COMPOUND_NAME].[FIELD_NAME]: [STREAM_BYTE_POSITION] != [OFFSET_VALUE]!" | Throws in case of wrong offset. This could happen only in case of data inconsistency when offset value stored in the stream is wrong. |
 | Generated Sources | Object read constructor | "Read: Constraint violated at [COMPOUND_NAME].[FIELD_NAME]!" | Throws in case of wrong constraint. This could happen only in case of data inconsistency when some constraint is violated. |
@@ -506,6 +512,21 @@ Measured with small test schemas (Clang on arm64), one level of a recursive type
 bytes of stack in an optimized build (`-O3`) and up to 1152 bytes in a debug build (`-O0`), so 256 levels need
 up to about 300 KB. A larger maximum depth needs a larger stack, especially in threads, whose stack is often
 smaller than the stack of the main thread.
+
+### Division in Expressions
+
+Expressions of a schema can divide by, or take the modulo by, values which are read from the data, for example
+in array lengths, conditions of optional fields, constraints, parameters and lengths of dynamic bit fields.
+Where the divisor of an integer division or modulo is not a constant, the generated code calls
+`zserio::detail::checkedDivide()` or `zserio::detail::checkedModulo()` from `zserio/CheckedDivision.h` instead
+of the plain operator. A divisor of zero throws `zserio::CppRuntimeException` with the message "Division by
+zero in an expression!" or "Modulo by zero in an expression!". A signed division or modulo of the most negative
+value by minus one throws `zserio::CppRuntimeException` with the message "Overflow of a signed division in an
+expression!" or "Overflow of a signed modulo in an expression!". Both cases are undefined behaviour of the
+plain operators. All other results have the same type and value as the results of the plain operators.
+
+A division or modulo by a constant other than zero and minus one keeps the plain operator. Floating point
+division is not checked.
 
 ## Compatibility Check
 
