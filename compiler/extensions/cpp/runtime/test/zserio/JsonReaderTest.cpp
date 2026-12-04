@@ -4,6 +4,7 @@
 #include "test_object/std_allocator/CreatorNested.h"
 #include "test_object/std_allocator/CreatorObject.h"
 #include "test_object/std_allocator/CreatorRecursive.h"
+#include "zserio/BitStreamReader.h"
 #include "zserio/JsonReader.h"
 #include "zserio/ReflectableUtil.h"
 
@@ -504,6 +505,45 @@ TEST(JsonReaderTest, readEmptyBitBuffer)
     ASSERT_EQ(enumToValue(CreatorEnum::MinusOne), reflectable->find("nested.creatorEnum")->getInt8());
     ASSERT_EQ(CreatorBitmask(CreatorBitmask::Values::READ).getValue(),
             reflectable->find("nested.creatorBitmask")->getUInt8());
+}
+
+TEST(JsonReaderTest, readBitBufferOfWholeBytes)
+{
+    std::stringstream str(
+            "{\n"
+            "    \"value\": 13,\n"
+            "    \"nested\": {\n"
+            "        \"value\": 10,\n"
+            "        \"text\": \"nested\",\n"
+            "        \"externData\": {\n"
+            "             \"buffer\": [\n"
+            "                 203,\n"
+            "                 240\n"
+            "             ],\n"
+            "             \"bitSize\": 16\n"
+            "        },\n"
+            "        \"bytesData\": {\n"
+            "           \"buffer\": [\n"
+            "               202,\n"
+            "               254\n"
+            "           ]\n"
+            "        },\n"
+            "        \"creatorEnum\": -1,\n"
+            "        \"creatorBitmask\": 1\n"
+            "    }\n"
+            "}");
+
+    JsonReader jsonReader(str);
+    auto reflectable = jsonReader.read(CreatorObject::typeInfo());
+    ASSERT_TRUE(reflectable);
+
+    const BitBuffer& externData = reflectable->find("nested.externData")->getBitBuffer();
+    ASSERT_EQ(BitBuffer({0xCB, 0xF0}, 16), externData);
+
+    // the content of the extern is read up to its last bit
+    BitStreamReader reader(externData);
+    ASSERT_EQ(16, reader.getBufferBitSize());
+    ASSERT_EQ(0xCBF0, reader.readBits(16));
 }
 
 TEST(JsonReaderTest, readEmptyBytes)

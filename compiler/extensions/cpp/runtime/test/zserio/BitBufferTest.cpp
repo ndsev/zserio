@@ -118,6 +118,29 @@ TEST(BitBufferTest, spanBitSizeConstructor)
     ASSERT_EQ(bitSize, bitBuffer6.getBitSize());
 }
 
+TEST(BitBufferTest, bitSizesInLastByte)
+{
+    const std::vector<uint8_t> buffer = {0xAB, 0xCD, 0xEF};
+    for (size_t bitSize = 17; bitSize <= 24; ++bitSize)
+    {
+        const BitBuffer spanBitBuffer(Span<const uint8_t>(buffer), bitSize);
+        ASSERT_EQ(bitSize, spanBitBuffer.getBitSize());
+        ASSERT_EQ(buffer.size(), spanBitBuffer.getByteSize());
+
+        const BitBuffer vectorBitBuffer(std::vector<uint8_t>(buffer), bitSize);
+        ASSERT_EQ(bitSize, vectorBitBuffer.getBitSize());
+        ASSERT_EQ(buffer.size(), vectorBitBuffer.getByteSize());
+
+        const BitBuffer pointerBitBuffer(buffer.data(), bitSize);
+        ASSERT_EQ(bitSize, pointerBitBuffer.getBitSize());
+        ASSERT_EQ(buffer.size(), pointerBitBuffer.getByteSize());
+
+        const BitBuffer allocatedBitBuffer(bitSize);
+        ASSERT_EQ(bitSize, allocatedBitBuffer.getBitSize());
+        ASSERT_EQ(buffer.size(), allocatedBitBuffer.getByteSize());
+    }
+}
+
 TEST(BitBufferTest, vectorMoveConstructor)
 {
     const size_t byteSize = 2;
