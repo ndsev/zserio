@@ -307,8 +307,9 @@ The JSON reader applies the same maximum depth when it creates the value of a re
 
 Expressions of a schema can divide by, or take the modulo by, values which are read from the data, for example
 in array lengths, conditions of optional fields, constraints, parameters and lengths of dynamic bit fields.
-Where the divisor is neither an integer constant nor a floating point literal other than zero, the generated
-code calls `zserio.checkeddivision.checked_divide()` or `zserio.checkeddivision.checked_modulo()` instead of
+Where the divisor is neither an integer constant other than zero, nor a divisor which consists only of literals
+and constants and whose range excludes zero, nor a floating point literal other than zero, the generated code
+calls `zserio.checkeddivision.checked_divide()` or `zserio.checkeddivision.checked_modulo()` instead of
 the plain operator. A divisor of zero raises `zserio.PythonRuntimeException` with the message "Division by zero
 in an expression!" or "Modulo by zero in an expression!" instead of `ZeroDivisionError`, for integer and
 floating point values. All other results are the same as the results of the plain operators.
