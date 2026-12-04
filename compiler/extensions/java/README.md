@@ -38,6 +38,8 @@ For a **quick start** see the [Java Tutorial](https://github.com/ndsev/zserio-tu
 
 &nbsp; &nbsp; &nbsp; &nbsp; [Read Limits](#read-limits)
 
+[Division in Expressions](#division-in-expressions)
+
 ## Supported Java Versions
 
 Zserio Java generator supports the Java SE 8 (LTS), the Java SE 11 (LTS), the Java SE 17 (LTS) and the Java SE 21 (LTS).
@@ -283,3 +285,19 @@ constructor argument. A JSON input which is nested deeper throws `zserio.runtime
 Measured with small test schemas (Java 11 on arm64), one level of a recursive type needed up to 1052 bytes of
 stack before the code was compiled by the JIT compiler, so 256 levels need up to about 270 KB. A larger maximum
 depth needs a larger thread stack (`-Xss` or the stack size argument of `Thread`).
+
+## Division in Expressions
+
+Expressions of a schema can divide by, or take the modulo by, values which are read from the data, for example
+in array lengths, conditions of optional fields, constraints, parameters and lengths of dynamic bit fields.
+Where the divisor of an integer division or modulo is not a constant, the generated code calls
+`zserio.runtime.CheckedDivision.checkedDivide()` or `zserio.runtime.CheckedDivision.checkedModulo()` instead of
+the plain operator. A divisor of zero throws `zserio.runtime.ZserioError` with the message "Division by zero in
+an expression!" or "Modulo by zero in an expression!" instead of `ArithmeticException`. A modulo of `uint64`
+values, which the generated code calculates by `BigInteger.mod()`, throws `zserio.runtime.ZserioError` with the
+message "Modulo by a negative value in an expression!" when the divisor is negative. All other results are the
+same as the results of the plain operators; a signed division of the most negative value by minus one wraps
+around as before.
+
+A division or modulo by a constant other than zero keeps the plain operator. Floating point division is not
+checked.
