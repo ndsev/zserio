@@ -299,5 +299,6 @@ message "Modulo by a negative value in an expression!" when the divisor is negat
 same as the results of the plain operators; a signed division of the most negative value by minus one wraps
 around as before.
 
-A division or modulo by a constant other than zero keeps the plain operator. Floating point division is not
-checked.
+A division or modulo by a constant other than zero keeps the plain operator, and so does a divisor which
+consists only of literals and constants and whose range excludes zero, for example `TOTAL / (FLAG ? 2 : 4)`.
+Such divisors stay usable in constants and `case` labels. Floating point division is not checked.
