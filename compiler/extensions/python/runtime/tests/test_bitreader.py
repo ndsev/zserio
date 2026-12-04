@@ -17,6 +17,24 @@ class BitStreamReaderTest(unittest.TestCase):
         with self.assertRaises(PythonRuntimeException):
             reader.read_bits(1)  # no more bits available
 
+    def test_bitsizes_in_last_byte(self):
+        buffer = bytes([0xAE, 0xEA, 0x81])
+        for bitsize in range(17, 25):
+            num_last_bits = bitsize - 16
+            last_bits = buffer[2] >> (8 - num_last_bits)
+
+            reader = BitStreamReader(buffer, bitsize)
+            self.assertEqual(bitsize, reader.buffer_bitsize)
+            self.assertEqual(0xAEEA, reader.read_bits(16))
+            self.assertEqual(last_bits, reader.read_bits(num_last_bits))
+            with self.assertRaises(PythonRuntimeException):
+                reader.read_bits(1)  # no more bits available
+
+            bitbuffer_reader = BitStreamReader.from_bitbuffer(BitBuffer(buffer, bitsize))
+            self.assertEqual(bitsize, bitbuffer_reader.buffer_bitsize)
+            self.assertEqual(0xAEEA, bitbuffer_reader.read_bits(16))
+            self.assertEqual(last_bits, bitbuffer_reader.read_bits(num_last_bits))
+
     def test_constructor_wrong_bitsize(self):
         with self.assertRaises(PythonRuntimeException):
             BitStreamReader(bytes([0xAE]), 9)
