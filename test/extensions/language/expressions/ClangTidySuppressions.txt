@@ -13,6 +13,7 @@ cert-err58-cpp:gen/expressions/string_type/STRING_CONSTANT.h
 cppcoreguidelines-pro-bounds-constant-array-index:cpp/IndexOperatorTest.cpp
 
 cppcoreguidelines-pro-type-member-init:gen/expressions/checked_division/Quotient.cpp
+cppcoreguidelines-pro-type-member-init:gen/expressions/checked_division/SelectedByConstant.cpp
 cppcoreguidelines-pro-type-member-init:gen/expressions/expressions_in_templates/Index_bool.cpp
 cppcoreguidelines-pro-type-member-init:gen/expressions/expressions_in_templates/ParameterizedArrayElement_uint16_bool.cpp
 cppcoreguidelines-pro-type-member-init:gen/expressions/expressions_in_templates/ParameterizedArrayHolder_ParameterizedArrayElement_uint16_bool__.cpp
@@ -51,6 +52,7 @@ readability-make-member-function-const:gen/expressions/cast_uint64_to_uint8/Cast
 readability-make-member-function-const:gen/expressions/cast_uint8_to_uint64/CastUInt8ToUInt64Expression.cpp
 readability-make-member-function-const:gen/expressions/checked_division/CheckedDivision.cpp
 readability-make-member-function-const:gen/expressions/checked_division/Quotient.cpp
+readability-make-member-function-const:gen/expressions/checked_division/SelectedByConstant.cpp
 readability-make-member-function-const:gen/expressions/const_type/ConstTypeExpression.cpp
 readability-make-member-function-const:gen/expressions/enumeration_type/EnumerationTypeExpression.cpp
 readability-make-member-function-const:gen/expressions/expressions_in_templates/BitmaskExpressions_ColorB.cpp
