@@ -58,6 +58,28 @@ class CheckedDivisionTest(Expressions.TestCase):
         self.assertEqual(2**62, checkedDivision.divide64())
         self.assertEqual(0, checkedDivision.modulo64())
 
+    def testConstants(self):
+        self.assertEqual(50, self.api.UNITS_PER_ITEM)
+        self.assertEqual(1, self.api.UNITS_LEFT)
+
+    def testChoiceWithConstantCases(self):
+        small = self.api.SelectedByConstant(self.api.UNITS_PER_ITEM, small_=0x12)
+        self.assertEqual(self.api.SelectedByConstant.CHOICE_SMALL, small.choice_tag)
+        smallBitBuffer = zserio.serialize(small)
+        self.assertEqual(
+            small, zserio.deserialize(self.api.SelectedByConstant, smallBitBuffer, self.api.UNITS_PER_ITEM)
+        )
+
+        large = self.api.SelectedByConstant(33, large_=0x1234)
+        self.assertEqual(self.api.SelectedByConstant.CHOICE_LARGE, large.choice_tag)
+        largeBitBuffer = zserio.serialize(large)
+        self.assertEqual(large, zserio.deserialize(self.api.SelectedByConstant, largeBitBuffer, 33))
+
+        other = self.api.SelectedByConstant(1, other_=0x12345678)
+        self.assertEqual(self.api.SelectedByConstant.CHOICE_OTHER, other.choice_tag)
+        otherBitBuffer = zserio.serialize(other)
+        self.assertEqual(other, zserio.deserialize(self.api.SelectedByConstant, otherBitBuffer, 1))
+
     def _createCheckedDivision(self):
         return self.api.CheckedDivision(
             divisor_=self.DIVISOR,
