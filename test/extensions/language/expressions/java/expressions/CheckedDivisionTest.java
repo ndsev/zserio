@@ -11,6 +11,9 @@ import zserio.runtime.io.SerializeUtil;
 
 import expressions.checked_division.CheckedDivision;
 import expressions.checked_division.Quotient;
+import expressions.checked_division.SelectedByConstant;
+import expressions.checked_division.UNITS_LEFT;
+import expressions.checked_division.UNITS_PER_ITEM;
 
 public class CheckedDivisionTest
 {
@@ -78,6 +81,37 @@ public class CheckedDivisionTest
         assertEquals(0, checkedDivision.funcModulo32());
         assertEquals(Long.MIN_VALUE / -2, checkedDivision.funcDivide64());
         assertEquals(0L, checkedDivision.funcModulo64());
+    }
+
+    @Test
+    public void constants()
+    {
+        assertEquals(50, UNITS_PER_ITEM.UNITS_PER_ITEM);
+        assertEquals(1, UNITS_LEFT.UNITS_LEFT);
+    }
+
+    @Test
+    public void choiceWithConstantCases()
+    {
+        final SelectedByConstant small = new SelectedByConstant(UNITS_PER_ITEM.UNITS_PER_ITEM);
+        small.setSmall((short)0x12);
+        assertEquals(SelectedByConstant.CHOICE_small, small.choiceTag());
+        final BitBuffer smallBitBuffer = SerializeUtil.serialize(small);
+        assertEquals(small,
+                SerializeUtil.deserialize(
+                        SelectedByConstant.class, smallBitBuffer, UNITS_PER_ITEM.UNITS_PER_ITEM));
+
+        final SelectedByConstant large = new SelectedByConstant(33);
+        large.setLarge(0x1234);
+        assertEquals(SelectedByConstant.CHOICE_large, large.choiceTag());
+        final BitBuffer largeBitBuffer = SerializeUtil.serialize(large);
+        assertEquals(large, SerializeUtil.deserialize(SelectedByConstant.class, largeBitBuffer, 33));
+
+        final SelectedByConstant other = new SelectedByConstant(1);
+        other.setOther(0x12345678L);
+        assertEquals(SelectedByConstant.CHOICE_other, other.choiceTag());
+        final BitBuffer otherBitBuffer = SerializeUtil.serialize(other);
+        assertEquals(other, SerializeUtil.deserialize(SelectedByConstant.class, otherBitBuffer, 1));
     }
 
     private static CheckedDivision createCheckedDivision()
