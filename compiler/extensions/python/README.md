@@ -39,6 +39,8 @@ For a **quick start** see the [Python Tutorial](https://github.com/ndsev/zserio-
 
 [Read Limits](#read-limits)
 
+[Division in Expressions](#division-in-expressions)
+
 ## Supported Python Versions
 
 Zserio Python generator supports the Python 3.8, 3.9, 3.10, 3.11 and 3.12.
@@ -300,3 +302,13 @@ The JSON reader applies the same maximum depth when it creates the value of a re
 `zserio.json.JsonReader` and `zserio.ZserioTreeCreator` accept `zserio.ReadLimits` as the keyword argument
 `read_limits`. A JSON input which is nested deeper raises `zserio.PythonRuntimeException` with the message
 "ZserioTreeCreator: Depth limit exceeded while creating a recursive type!".
+
+## Division in Expressions
+
+Expressions of a schema can divide by, or take the modulo by, values which are read from the data, for example
+in array lengths, conditions of optional fields, constraints, parameters and lengths of dynamic bit fields.
+Where the divisor is neither an integer constant nor a floating point literal other than zero, the generated
+code calls `zserio.checkeddivision.checked_divide()` or `zserio.checkeddivision.checked_modulo()` instead of
+the plain operator. A divisor of zero raises `zserio.PythonRuntimeException` with the message "Division by zero
+in an expression!" or "Modulo by zero in an expression!" instead of `ZeroDivisionError`, for integer and
+floating point values. All other results are the same as the results of the plain operators.
