@@ -14,7 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         # the quick check tests only the MSVC v142 C++11 Debug leg: v142 is preinstalled while v141 is not,
-        # and the leg skips the API compatibility check and the benchmarks of the Release legs
+        # and the leg skips the API compatibility check and the benchmarks of the Release legs; it runs the plain
+        # test pass only, see the pass with extra arguments below
         include: ${{ fromJSON(inputs.full && '[
             {"os":"windows-2022","msvc-toolset":"v141","cxx-standard":"11","build-type":"Release"},
             {"os":"windows-2022","msvc-toolset":"v141","cxx-standard":"11","build-type":"Debug"},
@@ -138,9 +139,12 @@ jobs:
       run: |
         scripts/test.sh cpp-${PACKAGE}
 
-    # stays on all legs: the options generate code the default run does not compile, and whether it compiles
-    # depends on the compiler and the build type, see the MSVC Debug exclusion below
+    # a full run runs both passes on all legs: the options generate code the plain pass does not compile, and
+    # whether it compiles depends on the compiler and the build type, see the MSVC Debug exclusion below;
+    # the quick check runs only the plain pass here, the pass with extra arguments runs in its Linux ARM leg,
+    # see the cpp-arm64 job of build_linux_cpp.yml
     - name: Run Zserio tests with extra arguments
+      if: ${{ inputs.full }}
       shell: bash
       run: |
         export ZSERIO_EXTRA_ARGS="-withTypeInfoCode -withReflectionCode -withCodeComments -setCppAllocator polymorphic -withParsingInfoCode"

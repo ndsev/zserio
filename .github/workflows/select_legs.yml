@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
       quick:
-        description: "In a manual run, run the smoke run instead of the full run, see below."
+        description: "Run the quick check instead of the full run or the smoke run, see below."
         type: boolean
         default: false
     outputs:
@@ -38,11 +38,12 @@ on:
 # Windows and without the extra and slow checks, a miss shows up on the next push to release/**.
 # The 'full' input selects all legs with 'full' true for any event, the release workflow uses it.
 #
-# The 'quick' input asks a manual run for the quick check: all legs with 'full' false, so the smoke run, and
-# 'quick' true, which the Linux workflow adds one ARM leg for and the Windows workflow runs only the compiler and
-# one MSVC C++ leg for. Start it in the Actions tab by "Run workflow" on the Linux or the Windows workflow with
-# "quick" ticked, or by: gh workflow run build_linux.yml --ref <branch> -f quick=true (build_windows.yml alike).
-# It has no effect on other events or together with 'full'; without it a manual run is a full run.
+# The 'quick' input asks for the quick check: all legs with 'full' false, so the smoke run, and 'quick' true,
+# which the Linux workflow adds one ARM leg for and the Windows workflow runs only the compiler and one MSVC C++
+# leg for. Start it in the Actions tab by "Run workflow" on the Linux or the Windows workflow with "quick"
+# ticked, or by: gh workflow run build_linux.yml --ref <branch> -f quick=true (build_windows.yml alike).
+# A workflow that calls the Linux or the Windows workflow can pass 'quick: true' as well, for any event.
+# It has no effect together with 'full'; it is off by default, without it a manual run is a full run.
 jobs:
   select:
     runs-on: "ubuntu-22.04"
@@ -62,7 +63,7 @@ jobs:
       with:
         fetch-depth: 0
 
-    - name: "Test leg selection"
+    - name: "Test leg and run selection"
       run: |
         .github/scripts/test_select_legs.sh
 
@@ -83,8 +84,9 @@ jobs:
             BASE_SHA="${PUSH_BEFORE_SHA}"
         fi
 
-        # a new branch has an all zero 'before' and a force push can make it unreachable: run all legs
-        if [[ "${FULL_INPUT}" != "true" && -n "${BASE_SHA}" && ! "${BASE_SHA}" =~ ^0+$ ]] &&
+        # a new branch has an all zero 'before' and a force push can make it unreachable: run all legs,
+        # the quick check of a calling workflow runs all legs too
+        if [[ "${FULL_INPUT}" != "true" && "${QUICK_INPUT}" != "true" && -n "${BASE_SHA}" && ! "${BASE_SHA}" =~ ^0+$ ]] &&
                 CHANGED_PATHS="$(git diff --name-only "${BASE_SHA}" "${GITHUB_SHA}")" ; then
             echo "Changed paths since ${BASE_SHA}:"
             echo "${CHANGED_PATHS}"
@@ -94,20 +96,8 @@ jobs:
             SELECTION="$(printf "%s=true\n" zserio cpp java python doc xml)"
         fi
 
-        FULL=false
-        QUICK=false
-        if [[ "${FULL_INPUT}" == "true" ]] ; then
-            FULL=true
-        elif [[ "${EVENT_NAME}" == "workflow_dispatch" ]] ; then
-            if [[ "${QUICK_INPUT}" == "true" ]] ; then
-                QUICK=true
-            else
-                FULL=true
-            fi
-        elif [[ "${EVENT_NAME}" == "push" && ( "${REF_NAME}" == "master" || "${REF_NAME}" == release/* ) ]] ; then
-            FULL=true
-        fi
-        SELECTION="${SELECTION}"$'\n'"full=${FULL}"$'\n'"quick=${QUICK}"
+        SELECTION="${SELECTION}"$'\n'"$(.github/scripts/select_run.sh "${EVENT_NAME}" "${REF_NAME}" \
+                "${FULL_INPUT}" "${QUICK_INPUT}")"
 
         echo "Selected legs:"
         echo "${SELECTION}"

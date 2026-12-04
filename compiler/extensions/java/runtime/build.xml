@@ -78,6 +78,9 @@ spotbugs.home_dir               - Location of the spotbugs tool. If not set, spo
     <condition property="is64bit">
         <equals arg1="${os.arch}" arg2="x86_64"/>
     </condition>
+    <condition property="is64bit">
+        <equals arg1="${os.arch}" arg2="aarch64"/>
+    </condition>
     <condition property="xlint.ignore_this_escape" value="-Xlint:-this-escape" else="-version">
         <javaversion atleast="21"/>
     </condition>
@@ -353,7 +356,7 @@ Command hints to reformat source manually using clang-format tool (in case of fo
                 <arg line="--details tree"/>
                 <arg line="--exclude-engine junit-vintage"/>
                 <arg line="--reports-dir ${zserio_java_runtime.test.results_dir}"/>
-                <jvmarg if:set="is64bit" value="-Xmx16g"/> <!-- for ByteArrayBitStreamTest -->
+                <jvmarg if:set="is64bit" value="-Xmx16g"/> <!-- for ByteArrayBitStreamTest, skipped below 12 GiB of memory -->
             </java>
         </jacoco:coverage>
 
