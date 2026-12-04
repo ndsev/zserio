@@ -1,5 +1,7 @@
 #include "BitStreamReader.h"
 
+#include "zserio/BitPositionUtil.h"
+
 namespace
 {
 
@@ -31,7 +33,7 @@ std::unique_ptr<zserio::BitStreamReader> bitStreamReaderInit(const py::buffer_in
     if (!optionalBitSize.is(py::none()))
     {
         const size_t bitSize = optionalBitSize.cast<size_t>();
-        if ((bitSize + 7) / 8 > bufferByteSize)
+        if (zserio::bitSizeToByteSize(bitSize) > bufferByteSize)
             throw zserio::CppRuntimeException("BitStreamReader: Bit size out of range for given buffer!");
 
         return std::make_unique<zserio::BitStreamReader>(
@@ -58,7 +60,7 @@ void pybindBitStreamReader(py::module_ module)
                     py::arg("read_limits") = py::none(), py::keep_alive<1, 2>())
             .def_static("from_bitbuffer", [](const zserio::BitBuffer& bitBuffer, const py::object& readLimits){
                 return std::make_unique<zserio::BitStreamReader>(bitBuffer, zserio::ArrayPreallocation(),
-                        toCppReadLimits(readLimits, (bitBuffer.getBitSize() + 7) / 8));
+                        toCppReadLimits(readLimits, bitBuffer.getByteSize()));
             }, py::arg("bitbuffer"), py::kw_only(), py::arg("read_limits") = py::none(), py::keep_alive<0, 1>())
             .def("read_bits", [](zserio::BitStreamReader& self, py::int_ numbits){
                 return self.readBits64(numbits.cast<uint8_t>());
