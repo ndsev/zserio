@@ -397,6 +397,9 @@ public abstract class JavaDefaultExpressionFormattingPolicy extends DefaultExpre
     @Override
     public BinaryExpressionFormatting getDivide(Expression expr)
     {
+        if (needsCheckedDivision(expr))
+            return new BinaryExpressionFormatting(CHECKED_DIVISION + ".checkedDivide(", ", ", ")");
+
         if (!expr.needsBigInteger())
             return super.getDivide(expr);
 
@@ -406,6 +409,9 @@ public abstract class JavaDefaultExpressionFormattingPolicy extends DefaultExpre
     @Override
     public BinaryExpressionFormatting getModulo(Expression expr)
     {
+        if (needsCheckedDivision(expr))
+            return new BinaryExpressionFormatting(CHECKED_DIVISION + ".checkedModulo(", ", ", ")");
+
         if (!expr.needsBigInteger())
             return super.getModulo(expr);
 
@@ -507,6 +513,18 @@ public abstract class JavaDefaultExpressionFormattingPolicy extends DefaultExpre
             final JavaNativeType javaType = javaNativeMapper.getJavaType(baseType);
             result.append(javaType.getFullName());
         }
+    }
+
+    private static boolean needsCheckedDivision(Expression expr)
+    {
+        // integer division and modulo by zero throw ArithmeticException in Java, so only a constant divisor
+        // which is not zero keeps the plain operator, floating point division is not checked
+        if (expr.getExprType() != ExpressionType.INTEGER)
+            return false;
+
+        final BigInteger divisor = expr.op2().getIntegerValue();
+
+        return divisor == null || divisor.signum() == 0;
     }
 
     private String getAccessPrefix(ZserioType owner)
@@ -627,6 +645,7 @@ public abstract class JavaDefaultExpressionFormattingPolicy extends DefaultExpre
 
     private final static String DECIMAL_LITERAL_ABS_INT64_MIN = "9223372036854775808";
     private final static String BIG_INTEGER = "java.math.BigInteger";
+    private final static String CHECKED_DIVISION = "zserio.runtime.CheckedDivision";
 
     private final JavaNativeMapper javaNativeMapper;
 }
