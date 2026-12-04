@@ -1,7 +1,5 @@
 package zserio.extension.python;
 
-import java.math.BigInteger;
-
 import zserio.antlr.ZserioParser;
 import zserio.ast.BitmaskType;
 import zserio.ast.BitmaskValue;
@@ -16,6 +14,7 @@ import zserio.ast.Package;
 import zserio.ast.Parameter;
 import zserio.ast.ZserioType;
 import zserio.extension.common.DefaultExpressionFormattingPolicy;
+import zserio.extension.common.DivisorUtil;
 import zserio.extension.common.ExpressionFormattingPolicy;
 import zserio.extension.common.StringEscapeConverter;
 import zserio.extension.common.ZserioExtensionException;
@@ -420,9 +419,8 @@ class PythonExpressionFormattingPolicy implements ExpressionFormattingPolicy
         // integer and floating point division and modulo by zero raise ZeroDivisionError in Python, so only
         // an integer constant or a floating point literal divisor which is not zero keeps the plain operator
         final Expression divisorExpr = expr.op2();
-        final BigInteger divisor = divisorExpr.getIntegerValue();
-        if (divisor != null)
-            return divisor.signum() == 0;
+        if (DivisorUtil.isNonZeroConstant(divisorExpr, false))
+            return false;
 
         return !isNonZeroFloatLiteral(divisorExpr);
     }
