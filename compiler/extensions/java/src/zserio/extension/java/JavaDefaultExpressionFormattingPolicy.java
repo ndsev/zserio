@@ -17,6 +17,7 @@ import zserio.ast.Parameter;
 import zserio.ast.Subtype;
 import zserio.ast.ZserioType;
 import zserio.extension.common.DefaultExpressionFormattingPolicy;
+import zserio.extension.common.DivisorUtil;
 import zserio.extension.common.StringEscapeConverter;
 import zserio.extension.common.ZserioExtensionException;
 import zserio.extension.java.symbols.JavaNativeSymbol;
@@ -522,9 +523,7 @@ public abstract class JavaDefaultExpressionFormattingPolicy extends DefaultExpre
         if (expr.getExprType() != ExpressionType.INTEGER)
             return false;
 
-        final BigInteger divisor = expr.op2().getIntegerValue();
-
-        return divisor == null || divisor.signum() == 0;
+        return !DivisorUtil.isNonZeroConstant(expr.op2(), false);
     }
 
     private String getAccessPrefix(ZserioType owner)
