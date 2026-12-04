@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import zserio.runtime.ZserioError;
 import zserio.runtime.io.BitBuffer;
+import zserio.runtime.io.ByteArrayBitStreamReader;
 import zserio.runtime.io.ReadLimits;
 
 import test_object.CreatorBitmask;
@@ -236,6 +237,48 @@ public class JsonReaderTest
         assertArrayEquals(new byte[] {(byte)0xCA, (byte)0xFE}, creatorObject.getNested().getBytesData());
         assertEquals(CreatorEnum.MinusOne, creatorObject.getNested().getCreatorEnum());
         assertEquals(CreatorBitmask.Values.READ, creatorObject.getNested().getCreatorBitmask());
+
+        jsonReader.close();
+    }
+
+    @Test
+    public void readBitBufferOfWholeBytes() throws IOException
+    {
+        final Reader reader = new StringReader("{\n"
+                + "    \"value\": 13,\n"
+                + "    \"nested\": {\n"
+                + "        \"value\": 10,\n"
+                + "        \"text\": \"nested\",\n"
+                + "        \"externData\": {\n"
+                + "             \"buffer\": [\n"
+                + "                 203,\n"
+                + "                 240\n"
+                + "             ],\n"
+                + "             \"bitSize\": 16\n"
+                + "        },\n"
+                + "        \"bytesData\": {\n"
+                + "           \"buffer\": [\n"
+                + "               202,\n"
+                + "               254\n"
+                + "           ]\n"
+                + "        },\n"
+                + "        \"creatorEnum\": -1,\n"
+                + "        \"creatorBitmask\": 1\n"
+                + "    }\n"
+                + "}");
+
+        final JsonReader jsonReader = new JsonReader(reader);
+        final Object zserioObject = jsonReader.read(CreatorObject.typeInfo());
+        assertTrue(zserioObject != null);
+        final CreatorObject creatorObject = (CreatorObject)zserioObject;
+
+        final BitBuffer externData = creatorObject.getNested().getExternData();
+        assertEquals(new BitBuffer(new byte[] {(byte)0xCB, (byte)0xF0}, 16), externData);
+
+        // the content of the extern is read up to its last bit
+        final ByteArrayBitStreamReader bitReader = new ByteArrayBitStreamReader(externData);
+        assertEquals(16, bitReader.getBufferBitSize());
+        assertEquals(0xCBF0, bitReader.readBits(16));
 
         jsonReader.close();
     }

@@ -42,6 +42,19 @@ public class BitBufferTest
     }
 
     @Test
+    public void bitSizesInLastByte()
+    {
+        final byte[] buffer = new byte[] {(byte)0xAB, (byte)0xCD, (byte)0xEF};
+        for (long bitSize = 17; bitSize <= 24; ++bitSize)
+        {
+            final BitBuffer bitBuffer = new BitBuffer(buffer, bitSize);
+            assertEquals(bitSize, bitBuffer.getBitSize());
+            assertEquals(buffer.length, bitBuffer.getByteSize());
+            assertEquals(buffer.length, bitBuffer.getBuffer().length);
+        }
+    }
+
+    @Test
     public void equalsMethod()
     {
         final long bitSize = 11;
