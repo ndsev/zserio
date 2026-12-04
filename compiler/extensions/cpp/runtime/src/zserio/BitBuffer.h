@@ -5,6 +5,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "zserio/BitPositionUtil.h"
 #include "zserio/CppRuntimeException.h"
 #include "zserio/HashCodeUtil.h"
 #include "zserio/Span.h"
@@ -228,7 +229,7 @@ BasicBitBuffer<ALLOC>::BasicBitBuffer(const ALLOC& allocator) :
 
 template <typename ALLOC>
 BasicBitBuffer<ALLOC>::BasicBitBuffer(size_t bitSize, const ALLOC& allocator) :
-        m_buffer((bitSize + 7) / 8, 0, allocator),
+        m_buffer(bitSizeToByteSize(bitSize), 0, allocator),
         m_bitSize(bitSize)
 {}
 
@@ -243,7 +244,7 @@ BasicBitBuffer<ALLOC>::BasicBitBuffer(Span<const uint8_t> buffer, size_t bitSize
         m_buffer(buffer.begin(), buffer.end(), allocator),
         m_bitSize(bitSize)
 {
-    const size_t byteSize = (bitSize + 7) / 8;
+    const size_t byteSize = bitSizeToByteSize(bitSize);
     if (buffer.size() < byteSize)
     {
         throw CppRuntimeException("BitBuffer: Bit size ")
@@ -262,7 +263,7 @@ BasicBitBuffer<ALLOC>::BasicBitBuffer(vector<uint8_t, ALLOC>&& buffer, size_t bi
         m_buffer(std::move(buffer)),
         m_bitSize(bitSize)
 {
-    const size_t byteSize = (bitSize + 7) / 8;
+    const size_t byteSize = bitSizeToByteSize(bitSize);
     if (m_buffer.size() < byteSize)
     {
         throw CppRuntimeException("BitBuffer: Bit size ")
@@ -272,7 +273,7 @@ BasicBitBuffer<ALLOC>::BasicBitBuffer(vector<uint8_t, ALLOC>&& buffer, size_t bi
 
 template <typename ALLOC>
 BasicBitBuffer<ALLOC>::BasicBitBuffer(const uint8_t* buffer, size_t bitSize, const ALLOC& allocator) :
-        m_buffer(buffer, buffer + (bitSize + 7) / 8, allocator),
+        m_buffer(buffer, buffer + bitSizeToByteSize(bitSize), allocator),
         m_bitSize(bitSize)
 {}
 
@@ -408,7 +409,7 @@ size_t BasicBitBuffer<ALLOC>::getBitSize() const
 template <typename ALLOC>
 size_t BasicBitBuffer<ALLOC>::getByteSize() const
 {
-    return (m_bitSize + 7) / 8;
+    return bitSizeToByteSize(m_bitSize);
 }
 
 template <typename ALLOC>

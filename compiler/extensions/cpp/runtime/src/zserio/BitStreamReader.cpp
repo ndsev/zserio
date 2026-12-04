@@ -1,6 +1,7 @@
 #include <array>
 #include <limits>
 
+#include "zserio/BitPositionUtil.h"
 #include "zserio/BitStreamReader.h"
 #include "zserio/CppRuntimeException.h"
 #include "zserio/FloatUtil.h"
@@ -389,17 +390,17 @@ BitStreamReader::BitStreamReader(Span<const uint8_t> buffer, size_t bufferBitSiz
         ArrayPreallocation maxArrayPrealloc, const ReadLimits& readLimits) :
         m_context(buffer, bufferBitSize, maxArrayPrealloc, readLimits)
 {
-    if (buffer.size() < (bufferBitSize + 7) / 8)
+    if (buffer.size() < bitSizeToByteSize(bufferBitSize))
     {
         throw CppRuntimeException("BitStreamReader: Wrong buffer bit size ('")
-                << buffer.size() << "' < '" << (bufferBitSize + 7) / 8 << "')!";
+                << buffer.size() << "' < '" << bitSizeToByteSize(bufferBitSize) << "')!";
     }
 }
 
 BitStreamReader::BitStreamReader(const uint8_t* buffer, size_t bufferBitSize, BitsTag,
         ArrayPreallocation maxArrayPrealloc, const ReadLimits& readLimits) :
-        m_context(Span<const uint8_t>(buffer, (bufferBitSize + 7) / 8), bufferBitSize, maxArrayPrealloc,
-                readLimits)
+        m_context(Span<const uint8_t>(buffer, bitSizeToByteSize(bufferBitSize)), bufferBitSize,
+                maxArrayPrealloc, readLimits)
 {}
 
 void BitStreamReader::chargeArrayMemory(size_t numElements, size_t elementSize)
