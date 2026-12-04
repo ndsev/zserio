@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
+import java.lang.management.OperatingSystemMXBean;
 import java.lang.reflect.*;
 import java.math.BigInteger;
 
@@ -799,9 +801,21 @@ public class ByteArrayBitStreamTest
     @Test
     public void twoGigaBytes() throws IOException
     {
-        // run this test only on x64
+        // run this test only on 64-bit JVMs
         String arch = System.getProperty("sun.arch.data.model");
-        assumeTrue(arch != null && arch.equals("64"));
+        assumeTrue(arch != null && arch.equals("64"), "twoGigaBytes needs a 64-bit JVM");
+
+        // the writer buffer and its copy from toByteArray hold about 4 GiB at once
+        final long maxHeapSize = Runtime.getRuntime().maxMemory();
+        assumeTrue(maxHeapSize >= TWO_GIGA_BYTES_MIN_HEAP_SIZE,
+                "twoGigaBytes needs a heap of at least " + toGiB(TWO_GIGA_BYTES_MIN_HEAP_SIZE) +
+                        " GiB, the maximum heap is " + toGiB(maxHeapSize) + " GiB");
+
+        // a large heap on a machine with too little memory makes the machine swap or kills the JVM
+        final long totalMemorySize = getTotalMemorySize();
+        assumeTrue(totalMemorySize < 0 || totalMemorySize >= TWO_GIGA_BYTES_MIN_MEMORY_SIZE,
+                "twoGigaBytes needs a machine with at least " + toGiB(TWO_GIGA_BYTES_MIN_MEMORY_SIZE) +
+                        " GiB of memory, this one has " + toGiB(totalMemorySize) + " GiB");
 
         final int MAX_BUFFER_SIZE =
                 Integer.MAX_VALUE - 8; // Some VMs reserve an additional header word in the underlying array
@@ -840,6 +854,43 @@ public class ByteArrayBitStreamTest
             byte[] bytes = reader.readBytes();
             assertArrayEquals(test2, bytes);
         }
+    }
+
+    private static long getTotalMemorySize()
+    {
+        // the memory of the machine, or the limit of the container it runs in; the method is not part of every
+        // JVM and has been renamed in Java 14, so it is called by reflection
+        final OperatingSystemMXBean osBean = ManagementFactory.getOperatingSystemMXBean();
+        final Class<?> osBeanInterface;
+        try
+        {
+            osBeanInterface = Class.forName("com.sun.management.OperatingSystemMXBean");
+        }
+        catch (ClassNotFoundException e)
+        {
+            return -1;
+        }
+        if (!osBeanInterface.isInstance(osBean))
+            return -1;
+
+        for (String methodName : new String[] {"getTotalMemorySize", "getTotalPhysicalMemorySize"})
+        {
+            try
+            {
+                return (Long)osBeanInterface.getMethod(methodName).invoke(osBean);
+            }
+            catch (ReflectiveOperationException e)
+            {
+                // try the older name
+            }
+        }
+
+        return -1;
+    }
+
+    private static String toGiB(long numBytes)
+    {
+        return String.format("%.1f", numBytes / (double)ONE_GIB);
     }
 
     private void testImpl(Method writeMethod, Method readMethod, Object[] values, int maxStartBitPos)
@@ -921,4 +972,8 @@ public class ByteArrayBitStreamTest
             fail(e.getTargetException().toString());
         }
     }
+
+    private static final long ONE_GIB = 1024L * 1024L * 1024L;
+    private static final long TWO_GIGA_BYTES_MIN_HEAP_SIZE = 6 * ONE_GIB;
+    private static final long TWO_GIGA_BYTES_MIN_MEMORY_SIZE = 12 * ONE_GIB;
 }
