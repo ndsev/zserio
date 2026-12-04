@@ -52,6 +52,8 @@ set(ZSERIO_CPP_RUNTIME_LIB_SRCS
     zserio/BitStreamWriter.h
     zserio/BuiltInOperators.cpp
     zserio/BuiltInOperators.h
+    zserio/CheckedDivision.cpp
+    zserio/CheckedDivision.h
     zserio/ConstraintException.h
     zserio/CppRuntimeException.cpp
     zserio/CppRuntimeException.h

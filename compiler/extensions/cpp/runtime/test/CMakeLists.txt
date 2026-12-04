@@ -155,6 +155,7 @@ set(ZSERIO_CPP_RUNTIME_TEST_SRCS
     zserio/BitStreamTest.cpp
     zserio/BitStreamWriterTest.cpp
     zserio/BuiltInOperatorsTest.cpp
+    zserio/CheckedDivisionTest.cpp
     zserio/ConstraintExceptionTest.cpp
     zserio/CppRuntimeExceptionTest.cpp
     zserio/CppRuntimeVersionTest.cpp
