@@ -525,7 +525,9 @@ value by minus one throws `zserio::CppRuntimeException` with the message "Overfl
 expression!" or "Overflow of a signed modulo in an expression!". Both cases are undefined behaviour of the
 plain operators. All other results have the same type and value as the results of the plain operators.
 
-A division or modulo by a constant other than zero and minus one keeps the plain operator. Floating point
+A division or modulo by a constant other than zero and minus one keeps the plain operator, and so does a
+divisor which consists only of literals and constants and whose range excludes zero and minus one, for example
+`TOTAL / (FLAG ? 2 : 4)`. Such divisors stay usable in `constexpr` constants and `case` labels. Floating point
 division is not checked.
 
 ## Compatibility Check
