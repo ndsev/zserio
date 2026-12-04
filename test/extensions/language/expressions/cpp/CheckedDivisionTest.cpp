@@ -1,6 +1,9 @@
 #include <limits>
 
 #include "expressions/checked_division/CheckedDivision.h"
+#include "expressions/checked_division/SelectedByConstant.h"
+#include "expressions/checked_division/UNITS_LEFT.h"
+#include "expressions/checked_division/UNITS_PER_ITEM.h"
 #include "gtest/gtest.h"
 #include "zserio/RebindAlloc.h"
 #include "zserio/SerializeUtil.h"
@@ -101,6 +104,36 @@ TEST_F(CheckedDivisionTest, signedDivision)
     ASSERT_EQ(0, checkedDivision.funcModulo32());
     ASSERT_EQ(std::numeric_limits<int64_t>::min() / -2, checkedDivision.funcDivide64());
     ASSERT_EQ(0, checkedDivision.funcModulo64());
+}
+
+TEST(CheckedDivisionConstantTest, constants)
+{
+    static_assert(UNITS_PER_ITEM == 50, "UNITS_PER_ITEM must be a constant expression!");
+    static_assert(UNITS_LEFT == 1, "UNITS_LEFT must be a constant expression!");
+}
+
+TEST(CheckedDivisionConstantTest, choiceWithConstantCases)
+{
+    SelectedByConstant small;
+    small.initialize(UNITS_PER_ITEM);
+    small.setSmall(0x12);
+    ASSERT_EQ(SelectedByConstant::CHOICE_small, small.choiceTag());
+    auto smallBitBuffer = zserio::serialize(small, UNITS_PER_ITEM);
+    ASSERT_EQ(small, zserio::deserialize<SelectedByConstant>(smallBitBuffer, UNITS_PER_ITEM));
+
+    SelectedByConstant large;
+    large.initialize(33);
+    large.setLarge(0x1234);
+    ASSERT_EQ(SelectedByConstant::CHOICE_large, large.choiceTag());
+    auto largeBitBuffer = zserio::serialize(large, static_cast<uint16_t>(33));
+    ASSERT_EQ(large, zserio::deserialize<SelectedByConstant>(largeBitBuffer, static_cast<uint16_t>(33)));
+
+    SelectedByConstant other;
+    other.initialize(1);
+    other.setOther(0x12345678);
+    ASSERT_EQ(SelectedByConstant::CHOICE_other, other.choiceTag());
+    auto otherBitBuffer = zserio::serialize(other, static_cast<uint16_t>(1));
+    ASSERT_EQ(other, zserio::deserialize<SelectedByConstant>(otherBitBuffer, static_cast<uint16_t>(1)));
 }
 
 } // namespace checked_division
