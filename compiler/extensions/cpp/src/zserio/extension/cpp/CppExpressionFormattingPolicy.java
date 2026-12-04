@@ -18,6 +18,7 @@ import zserio.ast.Package;
 import zserio.ast.Parameter;
 import zserio.ast.ZserioType;
 import zserio.extension.common.DefaultExpressionFormattingPolicy;
+import zserio.extension.common.DivisorUtil;
 import zserio.extension.common.StringEscapeConverter;
 import zserio.extension.common.ZserioExtensionException;
 import zserio.extension.cpp.symbols.CppNativeSymbol;
@@ -445,11 +446,7 @@ public class CppExpressionFormattingPolicy extends DefaultExpressionFormattingPo
         if (expr.getExprType() != Expression.ExpressionType.INTEGER)
             return false;
 
-        final BigInteger divisor = expr.op2().getIntegerValue();
-        if (divisor == null)
-            return true;
-
-        return divisor.signum() == 0 || divisor.equals(BigInteger.ONE.negate());
+        return !DivisorUtil.isNonZeroConstant(expr.op2(), true);
     }
 
     private String getMinIntWorkaround(boolean isNegative, BigInteger literalValue)
