@@ -4,6 +4,7 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.math.BigInteger;
 
+import zserio.runtime.BitPositionUtil;
 import zserio.runtime.FloatUtil;
 
 /**
@@ -673,7 +674,7 @@ public class ByteArrayBitStreamReader extends ByteArrayBitStreamBase implements 
         }
         final int numBytesToRead = bitSize / 8;
         final byte numRestBits = (byte)(bitSize - numBytesToRead * 8);
-        final int byteSize = (bitSize + 7) / 8;
+        final int byteSize = (int)BitPositionUtil.bitSizeToByteSize(bitSize);
         final byte[] readBuffer = new byte[byteSize];
         if (bitOffset != 0)
         {

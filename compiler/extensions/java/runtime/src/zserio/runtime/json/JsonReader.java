@@ -123,7 +123,14 @@ public final class JsonReader implements AutoCloseable
             for (int i = 0; i < byteSize; ++i)
                 array[i] = buffer.get(i);
 
-            return new BitBuffer(array, bitSize);
+            try
+            {
+                return new BitBuffer(array, bitSize);
+            }
+            catch (IllegalArgumentException excpt)
+            {
+                throw new ZserioError("JsonReader: " + excpt.getMessage(), excpt);
+            }
         }
 
         @Override
