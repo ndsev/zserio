@@ -4,6 +4,7 @@ from zserio.bitbuffer import BitBuffer
 from zserio.bitreader import BitStreamReader
 from zserio.bitsizeof import INT64_MIN
 from zserio.exception import PythonRuntimeException
+from zserio import readlimits
 from zserio.readlimits import ReadLimits
 
 
@@ -249,12 +250,12 @@ class BitStreamReaderTest(unittest.TestCase):
 
     def test_default_memory_limit(self):
         reader = BitStreamReader(bytes(16))
-        self.assertEqual(ReadLimits.DEFAULT_MEMORY_LIMIT_MIN, reader.memory_limit)
+        self.assertEqual(readlimits.DEFAULT_MEMORY_LIMIT_MIN, reader.memory_limit)
         self.assertEqual(0, reader.memory_used)
 
-        big_buffer_size = ReadLimits.DEFAULT_MEMORY_LIMIT_MIN // ReadLimits.DEFAULT_MEMORY_LIMIT_FACTOR + 1
+        big_buffer_size = readlimits.DEFAULT_MEMORY_LIMIT_MIN // readlimits.DEFAULT_MEMORY_LIMIT_FACTOR + 1
         reader = BitStreamReader(bytes(big_buffer_size))
-        self.assertEqual(ReadLimits.DEFAULT_MEMORY_LIMIT_FACTOR * big_buffer_size, reader.memory_limit)
+        self.assertEqual(readlimits.DEFAULT_MEMORY_LIMIT_FACTOR * big_buffer_size, reader.memory_limit)
 
     def test_constructors_with_read_limits(self):
         read_limits = ReadLimits()
@@ -289,7 +290,7 @@ class BitStreamReaderTest(unittest.TestCase):
         self.assertEqual(0xAEEA80, reader.read_bits(24))
 
         reader = BitStreamReader.from_file(filename)
-        self.assertEqual(ReadLimits.DEFAULT_MEMORY_LIMIT_MIN, reader.memory_limit)
+        self.assertEqual(readlimits.DEFAULT_MEMORY_LIMIT_MIN, reader.memory_limit)
 
     def test_charge_array_memory(self):
         read_limits = ReadLimits()
