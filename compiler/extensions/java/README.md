@@ -250,6 +250,10 @@ readLimits.setMemoryLimit(256L * 1024 * 1024); // fixed limit in bytes
 final SomeZserioObject object = SerializeUtil.deserialize(SomeZserioObject.class, bitBuffer, readLimits);
 ```
 
+The default grows with the size of the input, and the size of the input is chosen by the sender: a sender of
+a 1 MiB message can still make a reader create about 1 GiB. A service which accepts large messages from peers
+it does not fully trust should therefore set a fixed limit which fits its own data.
+
 The defaults can be set for the whole process by the following system properties, which are read once when
 `ReadLimits` is loaded. They apply to readers which the generated code creates itself (SQLite tables, services
 and pubsub) as well:
