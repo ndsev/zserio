@@ -307,6 +307,19 @@ public class ReadLimitsDefaultMethodsTest
         }
 
         @Override
+        public boolean equals(Object other)
+        {
+            return (other instanceof DelegatingRawArray) &&
+                    delegate.equals(((DelegatingRawArray)other).delegate);
+        }
+
+        @Override
+        public int hashCode()
+        {
+            return delegate.hashCode();
+        }
+
+        @Override
         public int compareTo(RawArray other)
         {
             return delegate.compareTo(
