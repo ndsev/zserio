@@ -24,9 +24,9 @@ cppcoreguidelines-avoid-non-const-global-variables:src/zserio/pmr/MemoryResource
 # This must be preprocessor define because version is checked during compilation time.
 cppcoreguidelines-macro-usage:src/zserio/CppRuntimeVersion.h:8
 
-# These must be preprocessor defines because they allow to set the default read limits for a whole build.
-cppcoreguidelines-macro-usage:src/zserio/ReadLimits.h:24
-cppcoreguidelines-macro-usage:src/zserio/ReadLimits.h:28
+# These must be preprocessor defines to set the default read limits when the runtime library is built.
+cppcoreguidelines-macro-usage:src/zserio/ReadLimits.cpp:7
+cppcoreguidelines-macro-usage:src/zserio/ReadLimits.cpp:11
 
 # This is necessary for implementation of low level implementation of AnyHolder to mimic standard C++17 'any'
 # abstraction.

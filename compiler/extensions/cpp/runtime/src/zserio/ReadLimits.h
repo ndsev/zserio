@@ -10,8 +10,9 @@
  * \file
  * Limits which bound the memory a single reader can create while reading data.
  *
- * The default limits can be set for a whole build by the following definitions. They must be the same for all
- * translation units of the build, including the zserio runtime library.
+ * The default limits are compiled into the zserio runtime library. They can be set by the following
+ * definitions when the runtime library is built (see ReadLimits.cpp); other translation units do not need
+ * them and are not affected by them.
  *
  * - ZSERIO_READ_MEMORY_LIMIT_MIN    Minimum memory limit in bytes (default 64 MiB).
  * - ZSERIO_READ_MEMORY_LIMIT_FACTOR Memory limit as a multiple of the size of the read buffer (default 1024).
@@ -19,14 +20,6 @@
  * The default memory limit is the larger of both values. A value of 0 removes its part of the limit,
  * when both values are 0, the memory limit is switched off.
  */
-
-#ifndef ZSERIO_READ_MEMORY_LIMIT_MIN
-    #define ZSERIO_READ_MEMORY_LIMIT_MIN 67108864ULL // 64 MiB
-#endif
-
-#ifndef ZSERIO_READ_MEMORY_LIMIT_FACTOR
-    #define ZSERIO_READ_MEMORY_LIMIT_FACTOR 1024ULL
-#endif
 
 namespace zserio
 {
@@ -87,11 +80,17 @@ public:
     /** Memory limit value which switches the limit off. */
     static constexpr uint64_t UNLIMITED = std::numeric_limits<uint64_t>::max();
 
-    /** Default minimum memory limit in bytes (see ZSERIO_READ_MEMORY_LIMIT_MIN). */
-    static constexpr uint64_t DEFAULT_MEMORY_LIMIT_MIN = ZSERIO_READ_MEMORY_LIMIT_MIN;
+    /**
+     * Default minimum memory limit in bytes, compiled into the runtime library
+     * (see ZSERIO_READ_MEMORY_LIMIT_MIN).
+     */
+    static const uint64_t DEFAULT_MEMORY_LIMIT_MIN;
 
-    /** Default memory limit factor for the read buffer size (see ZSERIO_READ_MEMORY_LIMIT_FACTOR). */
-    static constexpr uint64_t DEFAULT_MEMORY_LIMIT_FACTOR = ZSERIO_READ_MEMORY_LIMIT_FACTOR;
+    /**
+     * Default memory limit factor for the read buffer size, compiled into the runtime library
+     * (see ZSERIO_READ_MEMORY_LIMIT_FACTOR).
+     */
+    static const uint64_t DEFAULT_MEMORY_LIMIT_FACTOR;
 
     /**
      * Default constructor sets the default limits.
