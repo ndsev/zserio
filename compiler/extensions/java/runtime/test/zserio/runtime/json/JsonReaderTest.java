@@ -3,6 +3,7 @@ package zserio.runtime.json;
 import static org.junit.Assert.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
@@ -350,9 +351,8 @@ public class JsonReaderTest
         readLimits.setMaxDepth(3);
         try (final JsonReader jsonReader = new JsonReader(new StringReader(makeRecursiveJson(2)), readLimits))
         {
-            final Object obj = jsonReader.read(CreatorRecursive.typeInfo());
-            assertTrue(obj instanceof CreatorRecursive);
-            final CreatorRecursive recursive = (CreatorRecursive)obj;
+            final CreatorRecursive recursive =
+                    assertInstanceOf(CreatorRecursive.class, jsonReader.read(CreatorRecursive.typeInfo()));
             assertEquals(0, recursive.getValue());
             assertEquals(1, recursive.getNested().getValue());
             assertEquals(2, recursive.getNested().getNested().getValue());
@@ -366,7 +366,7 @@ public class JsonReaderTest
         final int numLevels = (int)ReadLimits.DEFAULT_MAX_DEPTH - 1;
         try (final JsonReader jsonReader = new JsonReader(new StringReader(makeRecursiveJson(numLevels))))
         {
-            assertTrue(jsonReader.read(CreatorRecursive.typeInfo()) instanceof CreatorRecursive);
+            assertInstanceOf(CreatorRecursive.class, jsonReader.read(CreatorRecursive.typeInfo()));
         }
     }
 
@@ -379,7 +379,7 @@ public class JsonReaderTest
         try (final JsonReader jsonReader = new JsonReader(
                      new StringReader(makeRecursiveJson(numLevels)), readLimits))
         {
-            assertTrue(jsonReader.read(CreatorRecursive.typeInfo()) instanceof CreatorRecursive);
+            assertInstanceOf(CreatorRecursive.class, jsonReader.read(CreatorRecursive.typeInfo()));
         }
     }
 
