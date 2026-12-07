@@ -420,8 +420,8 @@ a `zserio::CppRuntimeException` during parsing of binary data:
 | `BitStreamReader.cpp` | `readBytes()` | "BitStreamReader: Byte array size exceeds available buffer!" | Throws when the stored byte array size is greater than remaining bits in the stream. |
 | `BitStreamReader.cpp` | `readBitBiffer()` | "BitStreamReader: Bit buffer size exceeds available buffer!" | Throws when the stored bit buffer size is greater than remaining bits in the stream. |
 | `BitStreamReader.cpp` | `readString()` | "BitStreamReader: String size exceeds available buffer!" | Throws when the stored string size is greater than remaining bits in the stream. |
-| `BitStreamReader.cpp` | `chargeArrayMemory()` | "BitStreamReader: Memory limit exceeded while reading an array!" | Throws when reading an array would create more memory than the memory limit of the reader allows. See [Read Limits](#read-limits). |
-| `BitStreamReader.cpp` | `enterRecursiveRead()` | "BitStreamReader: Depth limit exceeded while reading a recursive type!" | Throws when data of a recursive type are nested deeper than the maximum depth of the reader allows. See [Read Limits](#read-limits). |
+| `BitStreamReader.h` | `chargeArrayMemory()` | "BitStreamReader: Memory limit exceeded while reading an array!" | Throws when reading an array would create more memory than the memory limit of the reader allows. See [Read Limits](#read-limits). |
+| `BitStreamReader.h` | `enterRecursiveRead()` | "BitStreamReader: Depth limit exceeded while reading a recursive type!" | Throws when data of a recursive type are nested deeper than the maximum depth of the reader allows. See [Read Limits](#read-limits). |
 | `CheckedDivision.cpp` | `throwDivisionByZero()` | "Division by zero in an expression!" | Throws when an expression of the schema divides by a value which is zero. See [Division in Expressions](#division-in-expressions). |
 | `CheckedDivision.cpp` | `throwModuloByZero()` | "Modulo by zero in an expression!" | Throws when an expression of the schema takes the modulo by a value which is zero. See [Division in Expressions](#division-in-expressions). |
 | `CheckedDivision.cpp` | `throwDivisionOverflow()` | "Overflow of a signed division in an expression!" | Throws when an expression of the schema divides the most negative value of a signed type by minus one. See [Division in Expressions](#division-in-expressions). |
@@ -491,6 +491,20 @@ auto object = zserio::deserialize<SomeZserioObject>(bitBuffer, readLimits);
 The default memory limit grows with the size of the input, and the size of the input is chosen by the sender: a
 sender of a 1 MiB message can still make a reader create about 1 GiB. A service which accepts large messages
 from peers it does not fully trust should therefore set a fixed limit which fits its own data.
+
+The limit belongs to one reader, and every reader starts with the whole limit. Each row of a SQLite table and
+each message of a service or pubsub is read by its own reader, so each of them gets the limit again, and the
+memory of all rows or messages which an application keeps adds up. The generated code creates these readers
+itself with the default limits; to lower what they may create, set lower defaults by the definitions below
+when the runtime library is built. An application which knows its data should set a fixed limit for its own
+reads, for example derived from the size of the buffer it reads:
+
+```cpp
+// memoryPerInputByte: the most memory per byte of input which the application's own data need
+zserio::ReadLimits readLimits;
+readLimits.setMemoryLimit(memoryPerInputByte * static_cast<uint64_t>(bitBuffer.getByteSize()));
+auto object = zserio::deserialize<SomeZserioObject>(bitBuffer, readLimits);
+```
 
 The defaults are compiled into the zserio runtime library. They can be set by the following definitions when
 the runtime library is built; other translation units do not need them and are not affected by them. The

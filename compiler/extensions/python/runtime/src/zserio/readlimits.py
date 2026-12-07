@@ -21,7 +21,8 @@ from zserio.exception import PythonRuntimeException
 ARRAY_ELEMENT_SIZE: typing.Final[int] = 24
 """
 Size of one array element in memory in bytes, as charged against the memory limit of a reader: a reference
-in the list and a minimal object. It is a floor of what an element really uses, not a bound.
+in the list and a minimal object. For an element which is an object, it is a floor of what the element really
+uses, not a bound; booleans and small integers, which Python shares between all their uses, take less.
 """
 
 _UNLIMITED: typing.Final[int] = (1 << 64) - 1
@@ -109,12 +110,16 @@ class ReadLimits:
     (:obj:`ARRAY_ELEMENT_SIZE`) against the memory limit, once, before its first element is created. A read
     which would exceed the limit raises PythonRuntimeException.
 
-    The limit bounds how far reading can grow; it is not a budget of the memory really used. The 24 bytes per
-    element are a floor, not a bound: a real Python object, its attributes and the objects it holds take more,
-    by a factor which depends on the schema.
+    The limit bounds how far reading can grow; it is not a budget of the memory really used. For elements which
+    are objects, the 24 bytes per element are a floor, not a bound: a real Python object, its attributes and the
+    objects it holds take more, by a factor which depends on the schema. Booleans and small integers, which
+    Python shares between all their uses, take less.
 
     The amount charged only grows within one reader. Reading the same data again after the bit position was
     set back charges it again.
+
+    A reader which only imitates :class:`zserio.bitreader.BitStreamReader` and has no ``charge_array_memory``
+    method still reads, but the arrays it reads are not charged, so it is not protected by any memory limit.
 
     By default, the memory limit is the larger of :obj:`DEFAULT_MEMORY_LIMIT_MIN` and
     :obj:`DEFAULT_MEMORY_LIMIT_FACTOR` times the size of the read buffer, see the module documentation.
@@ -204,6 +209,10 @@ class ReadDepthGuard:
     Generated code uses it around the read of a recursive field. The level is left when the context ends, also
     by an exception. When the outermost level ends by RecursionError, because the recursion limit of Python was
     reached, PythonRuntimeException is raised instead.
+
+    A reader which only imitates :class:`zserio.bitreader.BitStreamReader` and has no ``enter_recursive_read``
+    and ``leave_recursive_read`` methods still reads, but its levels are not counted, so it is not protected by
+    any depth limit, and a RecursionError from it stays as it is.
     """
 
     def __init__(self, reader: typing.Any) -> None:
@@ -214,9 +223,13 @@ class ReadDepthGuard:
         """
 
         self._reader = reader
+        self._counts_levels = hasattr(reader, "enter_recursive_read") and hasattr(
+            reader, "leave_recursive_read"
+        )
 
     def __enter__(self) -> None:
-        self._reader.enter_recursive_read()
+        if self._counts_levels:
+            self._reader.enter_recursive_read()
 
     def __exit__(
         self,
@@ -224,6 +237,9 @@ class ReadDepthGuard:
         exc_value: typing.Optional[BaseException],
         traceback: typing.Optional[types.TracebackType],
     ) -> None:
+        if not self._counts_levels:
+            return
+
         self._reader.leave_recursive_read()
         if isinstance(exc_value, RecursionError) and self._reader.depth == 0:
             raise PythonRuntimeException(

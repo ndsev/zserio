@@ -265,6 +265,20 @@ The default grows with the size of the input, and the size of the input is chose
 a 1 MiB message can still make a reader create about 1 GiB. A service which accepts large messages from peers
 it does not fully trust should therefore set a fixed limit which fits its own data.
 
+The limit belongs to one reader, and every reader starts with the whole limit. Each row of a SQLite table and
+each message of a service or pubsub is read by its own reader, so each of them gets the limit again, and the
+memory of all rows or messages which an application keeps adds up; a table read returns all its rows at once.
+The generated code creates these readers itself with the default limits; to lower what they may create, set
+lower defaults by the system properties below. An application which knows its data should set a fixed limit
+for its own reads, for example derived from the size of the buffer it reads:
+
+```java
+// memoryPerInputByte: the most memory per byte of input which the application's own data need
+final ReadLimits readLimits = new ReadLimits();
+readLimits.setMemoryLimit(memoryPerInputByte * bitBuffer.getByteSize());
+final SomeZserioObject object = SerializeUtil.deserialize(SomeZserioObject.class, bitBuffer, readLimits);
+```
+
 The defaults can be set for the whole process by the following system properties, which are read once when
 `ReadLimits` is loaded. They apply to readers which the generated code creates itself (SQLite tables, services
 and pubsub) as well:

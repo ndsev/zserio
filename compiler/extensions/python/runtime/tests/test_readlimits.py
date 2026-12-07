@@ -1,6 +1,9 @@
 import os
 import unittest
 
+from test_object.api import CreatorRecursive
+
+import zserio
 from zserio import readlimits
 from zserio.bitreader import BitStreamReader
 from zserio.readlimits import ReadLimits, ReadDepthGuard, calc_memory_limit, read_default
@@ -163,3 +166,37 @@ class ReadLimitsTest(unittest.TestCase):
         )
         self.assertIsInstance(context.exception.__cause__, RecursionError)
         self.assertEqual(0, reader.depth)
+
+    def test_read_depth_guard_without_depth_methods(self):
+        # a reader which only imitates BitStreamReader and has no depth methods is not counted
+        class ImitatingReader:
+            def __init__(self):
+                self.bitposition = 0
+
+        reader = ImitatingReader()
+        with ReadDepthGuard(reader):
+            with ReadDepthGuard(reader):
+                pass
+
+        with self.assertRaises(RecursionError):
+            with ReadDepthGuard(reader):
+                raise RecursionError("maximum recursion depth exceeded")
+
+    def test_read_recursive_type_without_depth_methods(self):
+        recursive = CreatorRecursive(1, CreatorRecursive(2, None, []), [])
+        bitbuffer = zserio.serialize(recursive)
+
+        # a reader which only imitates BitStreamReader and has no depth methods still reads recursive types
+        class ImitatingReader:
+            def __init__(self, reader):
+                self._reader = reader
+
+            def __getattr__(self, name):
+                if name in ("enter_recursive_read", "leave_recursive_read", "depth", "max_depth"):
+                    raise AttributeError(name)
+                return getattr(self._reader, name)
+
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(0)
+        reader = ImitatingReader(BitStreamReader.from_bitbuffer(bitbuffer, read_limits=read_limits))
+        self.assertEqual(recursive, CreatorRecursive.from_reader(reader))
