@@ -72,9 +72,10 @@ public class ReadLimitsTest
         assertEquals(ReadLimits.UNLIMITED, readLimits.getMemoryLimit(0));
         assertEquals(ReadLimits.UNLIMITED, readLimits.getMemoryLimit(1024 * 1024));
 
+        // only UNLIMITED switches a set limit off, 0 is a limit of 0 bytes
         readLimits.setMemoryLimit(0);
-        assertEquals(ReadLimits.UNLIMITED, readLimits.getMemoryLimit(0));
-        assertEquals(ReadLimits.UNLIMITED, readLimits.getMemoryLimit(1024 * 1024));
+        assertEquals(0, readLimits.getMemoryLimit(0));
+        assertEquals(0, readLimits.getMemoryLimit(1024 * 1024));
 
         assertThrows(IllegalArgumentException.class, () -> readLimits.setMemoryLimit(-1));
     }

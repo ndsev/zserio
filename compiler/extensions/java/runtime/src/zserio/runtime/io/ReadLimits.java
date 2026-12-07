@@ -55,7 +55,8 @@ public final class ReadLimits
     /**
      * Sets a fixed memory limit which does not depend on the size of the read buffer.
      *
-     * @param memoryLimit Memory limit in bytes. UNLIMITED or 0 switch the limit off.
+     * @param memoryLimit Memory limit in bytes. Only UNLIMITED switches the limit off, 0 is a limit of 0 bytes
+     *                    which allows only empty arrays.
      *
      * @throws IllegalArgumentException If the memory limit is negative.
      */
@@ -66,6 +67,7 @@ public final class ReadLimits
 
         memoryLimitMin = memoryLimit;
         memoryLimitFactor = 0;
+        isFixed = true;
     }
 
     /**
@@ -77,7 +79,7 @@ public final class ReadLimits
      */
     public long getMemoryLimit(long bufferByteSize)
     {
-        return calcMemoryLimit(memoryLimitMin, memoryLimitFactor, bufferByteSize);
+        return isFixed ? memoryLimitMin : calcMemoryLimit(memoryLimitMin, memoryLimitFactor, bufferByteSize);
     }
 
     /**
@@ -142,4 +144,5 @@ public final class ReadLimits
 
     private long memoryLimitMin;
     private long memoryLimitFactor;
+    private boolean isFixed = false;
 }
