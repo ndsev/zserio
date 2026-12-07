@@ -11,11 +11,12 @@ import typing
 from zserio.exception import PythonRuntimeException
 
 
-def checked_divide(
-    dividend: typing.Union[int, float], divisor: typing.Union[int, float]
-) -> typing.Union[int, float]:
+def checked_divide(dividend: typing.Union[int, float], divisor: typing.Union[int, float]) -> float:
     """
     Divides two values.
+
+    The result is a float as the result of the plain operator, also for two integer values. The generated code
+    converts the result of an integer division to int.
 
     :param dividend: Dividend.
     :param divisor: Divisor.
@@ -29,11 +30,21 @@ def checked_divide(
     return dividend / divisor
 
 
+@typing.overload
+def checked_modulo(dividend: int, divisor: int) -> int: ...
+
+
+@typing.overload
+def checked_modulo(dividend: float, divisor: float) -> float: ...
+
+
 def checked_modulo(
     dividend: typing.Union[int, float], divisor: typing.Union[int, float]
 ) -> typing.Union[int, float]:
     """
     Calculates the modulo of two values.
+
+    The result is an int for two integer values and a float otherwise, as the result of the plain operator.
 
     :param dividend: Dividend.
     :param divisor: Divisor.
