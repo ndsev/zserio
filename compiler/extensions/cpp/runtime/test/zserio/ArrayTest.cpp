@@ -1942,9 +1942,9 @@ TEST_F(ArrayTest, packedArraysNestedInArrayMemoryLimit)
     ArrayTestOwner owner;
     ReadLimits readLimits;
 
-    // the charges of the inner packed arrays add up in the one reader; whether the outer array is charged too
-    // is not pinned here
-    readLimits.setMemoryLimit(ReadLimits::UNLIMITED);
+    // the outer array and the inner packed arrays are charged in the one reader
+    const uint64_t neededMemory = 2 * sizeof(NestedArrayElement) + innerMemory;
+    readLimits.setMemoryLimit(neededMemory);
     {
         BitStreamReader reader(byteBuffer.data(), bitSize, BitsTag(), ArrayPreallocation(), readLimits);
         OuterArrayT outerArray;
@@ -1952,7 +1952,15 @@ TEST_F(ArrayTest, packedArraysNestedInArrayMemoryLimit)
         ASSERT_EQ(2, outerArray.getRawArray().size());
         ASSERT_EQ(rawInner1, outerArray.getRawArray()[0].getRawInner());
         ASSERT_EQ(rawInner2, outerArray.getRawArray()[1].getRawInner());
-        ASSERT_LE(innerMemory, reader.getMemoryUsed());
+        ASSERT_EQ(neededMemory, reader.getMemoryUsed());
+    }
+
+    // a limit one byte below all charges together is refused
+    readLimits.setMemoryLimit(neededMemory - 1);
+    {
+        BitStreamReader reader(byteBuffer.data(), bitSize, BitsTag(), ArrayPreallocation(), readLimits);
+        OuterArrayT outerArray;
+        ASSERT_THROW(outerArray.read(owner, reader), CppRuntimeException);
     }
 
     // a limit below the inner charges together is refused
