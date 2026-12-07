@@ -436,7 +436,7 @@ invalid values. It does so by checking initial array allocations against maximum
 constructor or passed directly to the
 [`zserio::deserialize()`](https://zserio.org/doc/runtime/latest/cpp/SerializeUtil_8h.html) methods.
 
-In addition, each reader limits how much memory reading packed arrays can create, see
+In addition, each reader limits how much memory reading arrays can create, see
 [Read Limits](#read-limits).
 
 Please note that even with this check, Zserio cannot always guarantee data validity if the incoming stream is
@@ -493,7 +493,7 @@ Please note that the limit bounds how far reading can grow; it is not a budget o
 charged amount is an estimate: only the size of an element itself (`sizeof`) is charged, so elements which own
 heap memory, such as choices and unions, use more than they are charged, by a factor which depends on the
 schema. While an array grows, its old and its new memory also exist at the same time. One reader charges every
-packed array it reads, also when the same data are read again after the bit position was set back.
+array it reads, also when the same data are read again after the bit position was set back.
 
 ## Compatibility Check
 
