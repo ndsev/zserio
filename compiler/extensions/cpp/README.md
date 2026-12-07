@@ -476,15 +476,15 @@ zserio::ReadLimits readLimits;
 readLimits.setMemoryLimit(256 * 1024 * 1024); // fixed limit in bytes
 // readLimits.setMemoryLimit(zserio::ReadLimits::UNLIMITED); // only UNLIMITED switches the limit off
 readLimits.setMaxDepth(1024); // maximum nesting depth of recursive types
-// readLimits.setMaxDepth(zserio::ReadLimits::UNLIMITED); // switches the limit off
+// readLimits.setMaxDepth(zserio::ReadLimits::UNLIMITED); // only UNLIMITED switches the limit off
 
 zserio::BitStreamReader reader(buffer, zserio::ArrayPreallocation(), readLimits);
 auto object = zserio::deserialize<SomeZserioObject>(bitBuffer, readLimits);
 ```
 
-The default grows with the size of the input, and the size of the input is chosen by the sender: a sender of
-a 1 MiB message can still make a reader create about 1 GiB. A service which accepts large messages from peers
-it does not fully trust should therefore set a fixed limit which fits its own data.
+The default memory limit grows with the size of the input, and the size of the input is chosen by the sender: a
+sender of a 1 MiB message can still make a reader create about 1 GiB. A service which accepts large messages
+from peers it does not fully trust should therefore set a fixed limit which fits its own data.
 
 The defaults are compiled into the zserio runtime library. They can be set by the following definitions when
 the runtime library is built; other translation units do not need them and are not affected by them. The
@@ -498,7 +498,9 @@ defaults apply to readers which the generated code creates itself (SQLite tables
 
 A value of 0 removes its part of the memory limit; when both memory values are 0, the memory limit is switched
 off. This differs from `setMemoryLimit()`, where 0 is a limit of 0 bytes and only
-`zserio::ReadLimits::UNLIMITED` switches the limit off. A maximum depth of 0 switches the depth limit off.
+`zserio::ReadLimits::UNLIMITED` switches the limit off. In the same way, `ZSERIO_READ_MAX_DEPTH` set to 0
+switches the depth limit off, while `setMaxDepth()` takes 0 as a limit of 0 levels which allows no recursive
+field to be read.
 
 Please note that the limit bounds how far reading can grow; it is not a budget of the memory really used. The
 charged amount is an estimate: only the size of an element itself (`sizeof`) is charged, so elements which own
