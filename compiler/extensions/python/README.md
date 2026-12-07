@@ -275,7 +275,7 @@ read_limits = zserio.ReadLimits()
 read_limits.set_memory_limit(256 * 1024 * 1024)  # fixed limit in bytes
 # read_limits.set_memory_limit(zserio.ReadLimits.UNLIMITED)  # only UNLIMITED switches the limit off
 read_limits.set_max_depth(1024)  # maximum nesting depth of recursive types
-# read_limits.set_max_depth(zserio.ReadLimits.UNLIMITED)  # switches the limit off
+# read_limits.set_max_depth(zserio.ReadLimits.UNLIMITED)  # only UNLIMITED switches the limit off
 
 obj = zserio.deserialize(SomeZserioObject, bitbuffer, read_limits=read_limits)
 ```
@@ -296,9 +296,11 @@ services and pubsub) as well:
 
 A value of 0 removes its part of the memory limit; when both memory values are 0, the memory limit is switched
 off. This differs from `set_memory_limit()`, where 0 is a limit of 0 bytes and only
-`zserio.ReadLimits.UNLIMITED` switches the limit off. A maximum depth of 0 switches the depth limit off. A value
-which is not a non-negative integer is ignored. The defaults read from the environment are the constants
-`zserio.readlimits.DEFAULT_MEMORY_LIMIT_MIN` and `zserio.readlimits.DEFAULT_MEMORY_LIMIT_FACTOR`.
+`zserio.ReadLimits.UNLIMITED` switches the limit off. In the same way, `ZSERIO_READ_MAX_DEPTH` set to 0 switches
+the depth limit off, while `set_max_depth()` takes 0 as a limit of 0 levels which allows no recursive field to
+be read. A value which is not a non-negative integer is ignored. The defaults read from the environment are the
+constants `zserio.readlimits.DEFAULT_MEMORY_LIMIT_MIN`, `zserio.readlimits.DEFAULT_MEMORY_LIMIT_FACTOR` and
+`zserio.readlimits.DEFAULT_MAX_DEPTH`.
 
 Please note that the limit bounds how far reading can grow; it is not a budget of the memory really used. The
 24 bytes per element are a floor, not a bound: a real Python object, its attributes and the objects it holds
