@@ -12,13 +12,13 @@ class ReadLimitsTest(unittest.TestCase):
     def test_default_values(self):
         self.assertEqual(64 * 1024 * 1024, readlimits.BUILTIN_MEMORY_LIMIT_MIN)
         self.assertEqual(1024, readlimits.BUILTIN_MEMORY_LIMIT_FACTOR)
-        self.assertEqual(256, ReadLimits.BUILTIN_MAX_DEPTH)
+        self.assertEqual(256, readlimits.BUILTIN_MAX_DEPTH)
         self.assertEqual(2**64 - 1, ReadLimits.UNLIMITED)
 
         # the tests run without the environment variables
         self.assertEqual(readlimits.BUILTIN_MEMORY_LIMIT_MIN, readlimits.DEFAULT_MEMORY_LIMIT_MIN)
         self.assertEqual(readlimits.BUILTIN_MEMORY_LIMIT_FACTOR, readlimits.DEFAULT_MEMORY_LIMIT_FACTOR)
-        self.assertEqual(ReadLimits.BUILTIN_MAX_DEPTH, ReadLimits.DEFAULT_MAX_DEPTH)
+        self.assertEqual(readlimits.BUILTIN_MAX_DEPTH, readlimits.DEFAULT_MAX_DEPTH)
 
     def test_read_default(self):
         env_name = "ZSERIO_TEST_READ_LIMITS_ENV"
@@ -98,7 +98,7 @@ class ReadLimitsTest(unittest.TestCase):
 
     def test_default_max_depth(self):
         read_limits = ReadLimits()
-        self.assertEqual(ReadLimits.DEFAULT_MAX_DEPTH, read_limits.get_max_depth())
+        self.assertEqual(readlimits.DEFAULT_MAX_DEPTH, read_limits.get_max_depth())
 
     def test_set_max_depth(self):
         read_limits = ReadLimits()

@@ -28,6 +28,7 @@ from zserio.typeinfo import (
 )
 from zserio.limits import INT64_MIN, UINT64_MAX
 from zserio.exception import PythonRuntimeException
+from zserio import readlimits
 from zserio.readlimits import ReadLimits
 
 
@@ -1277,7 +1278,7 @@ class JsonReaderTest(unittest.TestCase):
         old_recursion_limit = sys.getrecursionlimit()
         sys.setrecursionlimit(max(old_recursion_limit, 10000))
         try:
-            num_levels = ReadLimits.DEFAULT_MAX_DEPTH - 1
+            num_levels = readlimits.DEFAULT_MAX_DEPTH - 1
             json_reader = JsonReader(io.StringIO(_make_recursive_json(num_levels)))
             self.assertTrue(isinstance(json_reader.read(CreatorRecursive.type_info()), CreatorRecursive))
         finally:
@@ -1287,7 +1288,7 @@ class JsonReaderTest(unittest.TestCase):
         old_recursion_limit = sys.getrecursionlimit()
         sys.setrecursionlimit(max(old_recursion_limit, 10000))
         try:
-            num_levels = ReadLimits.DEFAULT_MAX_DEPTH
+            num_levels = readlimits.DEFAULT_MAX_DEPTH
             read_limits = ReadLimits()
             read_limits.set_max_depth(0)
             json_reader = JsonReader(io.StringIO(_make_recursive_json(num_levels)), read_limits=read_limits)

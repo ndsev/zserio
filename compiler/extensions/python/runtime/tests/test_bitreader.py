@@ -347,7 +347,7 @@ class BitStreamReaderReadLimitsTest(unittest.TestCase):
 
     def test_default_max_depth(self):
         reader = BitStreamReader(bytes(16))
-        self.assertEqual(ReadLimits.DEFAULT_MAX_DEPTH, reader.max_depth)
+        self.assertEqual(readlimits.DEFAULT_MAX_DEPTH, reader.max_depth)
         self.assertEqual(0, reader.depth)
 
     def test_constructors_with_max_depth(self):
@@ -393,7 +393,7 @@ class BitStreamReaderReadLimitsTest(unittest.TestCase):
         read_limits.set_max_depth(ReadLimits.UNLIMITED)
         reader = BitStreamReader(bytes(16), read_limits=read_limits)
 
-        num_levels = ReadLimits.DEFAULT_MAX_DEPTH + 1
+        num_levels = readlimits.DEFAULT_MAX_DEPTH + 1
         for _ in range(num_levels):
             reader.enter_recursive_read()
         self.assertEqual(num_levels, reader.depth)
