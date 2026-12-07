@@ -324,7 +324,9 @@ integers, which Python shares between all their uses, an element takes less than
 every array it reads, also when the same data are read again after the bit position was set back.
 
 A reader which only imitates `zserio.BitStreamReader` and has no `charge_array_memory()` method still reads,
-but the arrays it reads are not charged, so it is not protected by any memory limit.
+but the arrays it reads are not charged, so it is not protected by any memory limit. In the same way, a reader
+without `enter_recursive_read()` and `leave_recursive_read()` still reads recursive types, but its levels are
+not counted, so it is not protected by any depth limit.
 
 The JSON reader applies the same maximum depth when it creates the value of a recursive field;
 `zserio.json.JsonReader` and `zserio.ZserioTreeCreator` accept `zserio.ReadLimits` as the keyword argument
