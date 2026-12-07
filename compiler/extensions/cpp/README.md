@@ -436,6 +436,9 @@ invalid values. It does so by checking initial array allocations against maximum
 constructor or passed directly to the
 [`zserio::deserialize()`](https://zserio.org/doc/runtime/latest/cpp/SerializeUtil_8h.html) methods.
 
+In addition, each reader limits how much memory reading packed arrays can create, see
+[Read Limits](#read-limits).
+
 Please note that even with this check, Zserio cannot always guarantee data validity if the incoming stream is
 corrupted. We recommend using checksums at the application level to defend against such corruption.
 
@@ -463,26 +466,34 @@ constructors after `zserio::ArrayPreallocation` and by the
 ```cpp
 zserio::ReadLimits readLimits;
 readLimits.setMemoryLimit(256 * 1024 * 1024); // fixed limit in bytes
-// readLimits.setMemoryLimit(zserio::ReadLimits::UNLIMITED); // switches the limit off
+// readLimits.setMemoryLimit(zserio::ReadLimits::UNLIMITED); // only UNLIMITED switches the limit off
 
 zserio::BitStreamReader reader(buffer, zserio::ArrayPreallocation(), readLimits);
 auto object = zserio::deserialize<SomeZserioObject>(bitBuffer, readLimits);
 ```
 
-The defaults can be set for a whole build by the following definitions. They must be the same in all
-translation units of the build, the zserio runtime library included, because readers which the generated
-code creates itself (SQLite tables, services and pubsub) use them as well:
+The default grows with the size of the input, and the size of the input is chosen by the sender: a sender of
+a 1 MiB message can still make a reader create about 1 GiB. A service which accepts large messages from peers
+it does not fully trust should therefore set a fixed limit which fits its own data.
+
+The defaults are compiled into the zserio runtime library. They can be set by the following definitions when
+the runtime library is built; other translation units do not need them and are not affected by them. The
+defaults apply to readers which the generated code creates itself (SQLite tables, services and pubsub) as well:
 
 | Definition | Default | Meaning |
 | ---------- | ------- | ------- |
 | `ZSERIO_READ_MEMORY_LIMIT_MIN` | `64 * 1024 * 1024` | Minimum memory limit in bytes |
 | `ZSERIO_READ_MEMORY_LIMIT_FACTOR` | `1024` | Memory limit as a multiple of the read buffer size |
 
-A value of 0 removes its part of the limit; when both values are 0, the memory limit is switched off.
+A value of 0 removes its part of the limit; when both values are 0, the memory limit is switched off. This
+differs from `setMemoryLimit()`, where 0 is a limit of 0 bytes and only `zserio::ReadLimits::UNLIMITED`
+switches the limit off.
 
-Please note that the charged amount is an estimate. While an array grows, its old and its new memory exist
-at the same time, so the memory really used can be two to three times the charged amount. One reader charges
-every array it reads, also when the same data are read again after the bit position was set back.
+Please note that the limit bounds how far reading can grow; it is not a budget of the memory really used. The
+charged amount is an estimate: only the size of an element itself (`sizeof`) is charged, so elements which own
+heap memory, such as choices and unions, use more than they are charged, by a factor which depends on the
+schema. While an array grows, its old and its new memory also exist at the same time. One reader charges every
+packed array it reads, also when the same data are read again after the bit position was set back.
 
 ## Compatibility Check
 

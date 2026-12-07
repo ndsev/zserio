@@ -1621,6 +1621,35 @@ public class ArrayTest
     }
 
     @Test
+    public void packedArrayZeroMemoryLimit() throws IOException
+    {
+        final ArrayTraits arrayTraits = new ArrayTraits.SignedBitFieldIntArrayTraits(32);
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMemoryLimit(0);
+
+        // an empty array needs no memory
+        final BitBuffer emptyBitBuffer = writePackedAutoArray(
+                new Array(new RawArray.IntRawArray(new int[] {}), arrayTraits, ArrayType.AUTO), 1);
+        try (final ByteArrayBitStreamReader reader = new ByteArrayBitStreamReader(
+                     emptyBitBuffer, 1024, readLimits))
+        {
+            final Array readArray = new Array(new RawArray.IntRawArray(), arrayTraits, ArrayType.AUTO);
+            readArray.readPacked(reader);
+            assertEquals(0, readArray.size());
+            assertEquals(0, reader.getMemoryUsed());
+        }
+
+        // a non-empty array is refused
+        final BitBuffer bitBuffer = writePackedAutoArray(
+                new Array(new RawArray.IntRawArray(new int[] {1}), arrayTraits, ArrayType.AUTO), 1);
+        try (final ByteArrayBitStreamReader reader = new ByteArrayBitStreamReader(bitBuffer, 1024, readLimits))
+        {
+            final Array readArray = new Array(new RawArray.IntRawArray(), arrayTraits, ArrayType.AUTO);
+            assertThrows(IOException.class, () -> readArray.readPacked(reader));
+        }
+    }
+
+    @Test
     public void packedArrayMemoryLimitSharedByArrays() throws IOException
     {
         final RawArray rawArray = new RawArray.ShortRawArray(new short[] {10, 11, 12, 13, 14});

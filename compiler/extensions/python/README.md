@@ -256,10 +256,14 @@ functions:
 ```python
 read_limits = zserio.ReadLimits()
 read_limits.set_memory_limit(256 * 1024 * 1024)  # fixed limit in bytes
-# read_limits.set_memory_limit(zserio.ReadLimits.UNLIMITED)  # switches the limit off
+# read_limits.set_memory_limit(zserio.ReadLimits.UNLIMITED)  # only UNLIMITED switches the limit off
 
 obj = zserio.deserialize(SomeZserioObject, bitbuffer, read_limits=read_limits)
 ```
+
+The default grows with the size of the input, and the size of the input is chosen by the sender: a sender of
+a 1 MiB message can still make a reader create about 1 GiB. A service which accepts large messages from peers
+it does not fully trust should therefore set a fixed limit which fits its own data.
 
 The defaults can be set for the whole process by the following environment variables, which are read once
 when `zserio` is imported. They apply to readers which the generated code creates itself (SQLite tables,
@@ -271,7 +275,11 @@ services and pubsub) as well:
 | `ZSERIO_READ_MEMORY_LIMIT_FACTOR` | `1024` | Memory limit as a multiple of the read buffer size |
 
 A value of 0 removes its part of the limit; when both values are 0, the memory limit is switched off. A value
-which is not a non-negative integer is ignored.
+which is not a non-negative integer is ignored. This differs from `set_memory_limit()`, where 0 is a limit of 0
+bytes and only `zserio.ReadLimits.UNLIMITED` switches the limit off. The defaults read from the environment are
+the constants `zserio.readlimits.DEFAULT_MEMORY_LIMIT_MIN` and `zserio.readlimits.DEFAULT_MEMORY_LIMIT_FACTOR`.
 
-Please note that the charged amount is an estimate, the memory really used can be higher. One reader charges
-every array it reads, also when the same data are read again after the bit position was set back.
+Please note that the limit bounds how far reading can grow; it is not a budget of the memory really used. The
+24 bytes per element are a floor, not a bound: a real Python object, its attributes and the objects it holds
+take more, by a factor which depends on the schema. One reader charges every packed array it reads, also when
+the same data are read again after the bit position was set back.

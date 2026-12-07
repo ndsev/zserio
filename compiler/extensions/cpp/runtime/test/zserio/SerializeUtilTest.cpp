@@ -14,6 +14,28 @@
 namespace zserio
 {
 
+namespace
+{
+
+// records the memory limit of the reader it is read from
+class ReadLimitsRecorder
+{
+public:
+    explicit ReadLimitsRecorder(BitStreamReader& in) :
+            m_memoryLimit(in.getMemoryLimit())
+    {}
+
+    uint64_t getMemoryLimit() const
+    {
+        return m_memoryLimit;
+    }
+
+private:
+    uint64_t m_memoryLimit;
+};
+
+} // namespace
+
 TEST(SerializeUtilTest, serializeEnum)
 {
     // without allocator
@@ -692,6 +714,33 @@ TEST(SerializeUtilTest, deserializeParameterizedObjectWithReadLimits)
     const auto serializeNested4 = deserializeFromBytes<test_object::std_allocator::SerializeNested>(
             bytes, ArrayPreallocation(1024), readLimits, param);
     ASSERT_EQ(serializeNested, serializeNested4);
+}
+
+TEST(SerializeUtilTest, readLimitsReachReader)
+{
+    ReadLimits readLimits;
+    readLimits.setMemoryLimit(12345);
+    const std::array<uint8_t, 4> buffer = {0x01, 0x02, 0x03, 0x04};
+
+    const BitBuffer bitBuffer(buffer.data(), buffer.size() * 8);
+    ASSERT_EQ(12345, deserialize<ReadLimitsRecorder>(bitBuffer, readLimits).getMemoryLimit());
+    ASSERT_EQ(12345,
+            deserialize<ReadLimitsRecorder>(bitBuffer, ArrayPreallocation(1024), readLimits).getMemoryLimit());
+    ASSERT_EQ(ReadLimits().getMemoryLimit(buffer.size()),
+            deserialize<ReadLimitsRecorder>(bitBuffer).getMemoryLimit());
+
+    const vector<uint8_t> bytes(buffer.begin(), buffer.end());
+    ASSERT_EQ(12345, deserializeFromBytes<ReadLimitsRecorder>(bytes, readLimits).getMemoryLimit());
+    ASSERT_EQ(12345,
+            deserializeFromBytes<ReadLimitsRecorder>(bytes, ArrayPreallocation(1024), readLimits)
+                    .getMemoryLimit());
+
+    const std::string fileName = "SerializationReadLimitsReachReaderTest.bin";
+    writeBufferToFile(bitBuffer, fileName);
+    ASSERT_EQ(12345, deserializeFromFile<ReadLimitsRecorder>(fileName, readLimits).getMemoryLimit());
+    ASSERT_EQ(12345,
+            deserializeFromFile<ReadLimitsRecorder>(fileName, ArrayPreallocation(1024), readLimits)
+                    .getMemoryLimit());
 }
 
 } // namespace zserio

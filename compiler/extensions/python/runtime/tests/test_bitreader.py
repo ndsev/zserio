@@ -4,6 +4,7 @@ from zserio.bitbuffer import BitBuffer
 from zserio.bitreader import BitStreamReader
 from zserio.bitsizeof import INT64_MIN
 from zserio.exception import PythonRuntimeException
+from zserio import readlimits
 from zserio.readlimits import ReadLimits
 
 
@@ -247,14 +248,17 @@ class BitStreamReaderTest(unittest.TestCase):
         with self.assertRaises(PythonRuntimeException):
             reader.read_bitbuffer()
 
+
+class BitStreamReaderReadLimitsTest(unittest.TestCase):
+
     def test_default_memory_limit(self):
         reader = BitStreamReader(bytes(16))
-        self.assertEqual(ReadLimits.DEFAULT_MEMORY_LIMIT_MIN, reader.memory_limit)
+        self.assertEqual(readlimits.DEFAULT_MEMORY_LIMIT_MIN, reader.memory_limit)
         self.assertEqual(0, reader.memory_used)
 
-        big_buffer_size = ReadLimits.DEFAULT_MEMORY_LIMIT_MIN // ReadLimits.DEFAULT_MEMORY_LIMIT_FACTOR + 1
+        big_buffer_size = readlimits.DEFAULT_MEMORY_LIMIT_MIN // readlimits.DEFAULT_MEMORY_LIMIT_FACTOR + 1
         reader = BitStreamReader(bytes(big_buffer_size))
-        self.assertEqual(ReadLimits.DEFAULT_MEMORY_LIMIT_FACTOR * big_buffer_size, reader.memory_limit)
+        self.assertEqual(readlimits.DEFAULT_MEMORY_LIMIT_FACTOR * big_buffer_size, reader.memory_limit)
 
     def test_constructors_with_read_limits(self):
         read_limits = ReadLimits()
@@ -289,7 +293,7 @@ class BitStreamReaderTest(unittest.TestCase):
         self.assertEqual(0xAEEA80, reader.read_bits(24))
 
         reader = BitStreamReader.from_file(filename)
-        self.assertEqual(ReadLimits.DEFAULT_MEMORY_LIMIT_MIN, reader.memory_limit)
+        self.assertEqual(readlimits.DEFAULT_MEMORY_LIMIT_MIN, reader.memory_limit)
 
     def test_charge_array_memory(self):
         read_limits = ReadLimits()
@@ -325,3 +329,18 @@ class BitStreamReaderTest(unittest.TestCase):
 
         reader.charge_array_memory(2**31 - 1, 2**32)
         self.assertEqual((2**31 - 1) * 2**32, reader.memory_used)
+
+    def test_factories_with_older_subclass(self):
+        class OlderReader(BitStreamReader):
+            # constructor as written before the read limits existed
+            def __init__(self, buffer, bitsize=None):
+                super().__init__(buffer, bitsize)
+
+        reader = OlderReader.from_bitbuffer(BitBuffer(bytes([0xAE, 0xEA, 0x80]), 17))
+        self.assertEqual(0xAEE, reader.read_bits(12))
+
+        filename = "BitStreamReaderOlderSubclassTest.bin"
+        with open(filename, "wb") as file:
+            file.write(bytes([0xAE, 0xEA, 0x80]))
+        reader = OlderReader.from_file(filename)
+        self.assertEqual(0xAEEA80, reader.read_bits(24))

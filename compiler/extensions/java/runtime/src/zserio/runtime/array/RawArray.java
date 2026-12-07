@@ -46,12 +46,17 @@ public interface RawArray extends Comparable<RawArray>
     /**
      * Gets the size of one element in memory, as charged against the memory limit of a reader.
      *
-     * The size is the width of a primitive element, 8 bytes for an element of an enum type and 24 bytes for
-     * any other object element (a reference and a minimal object).
+     * The raw arrays of the runtime return the width of a primitive element, 8 bytes for an element of an enum
+     * type and 24 bytes for any other object element (a reference and a minimal object, a floor of what such an
+     * element really uses). A raw array which does not override this method returns 1 byte, the smallest size
+     * of any element, so that its elements are still counted against the limit.
      *
      * @return Size of one element in bytes.
      */
-    public int getElementSize();
+    public default int getElementSize()
+    {
+        return 1;
+    }
 
     /**
      * Gets the underlying raw array.

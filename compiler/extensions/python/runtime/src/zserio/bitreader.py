@@ -67,9 +67,11 @@ class BitStreamReader:
         :param read_limits: Limits which bound the memory created while reading, default limits if None.
         """
 
-        instance = cls(bitbuffer.buffer, bitbuffer.bitsize, read_limits=read_limits)
+        # read_limits is passed on only when given, so that a subclass with the older constructor keeps working
+        if read_limits is None:
+            return cls(bitbuffer.buffer, bitbuffer.bitsize)
 
-        return instance
+        return cls(bitbuffer.buffer, bitbuffer.bitsize, read_limits=read_limits)
 
     @classmethod
     def from_file(
@@ -86,6 +88,10 @@ class BitStreamReader:
         """
 
         with open(filename, "rb") as file:
+            # read_limits is passed on only when given, so that a subclass with the older constructor works
+            if read_limits is None:
+                return cls(file.read())
+
             return cls(file.read(), read_limits=read_limits)
 
     def read_bits(self, numbits: int) -> int:
@@ -655,7 +661,7 @@ class BitStreamReader:
     @property
     def memory_limit(self) -> int:
         """
-        Gets the memory limit in bytes for all arrays read by this reader.
+        Gets the memory limit in bytes for all packed arrays read by this reader.
 
         :returns: Memory limit, ReadLimits.UNLIMITED when the limit is switched off.
         """
