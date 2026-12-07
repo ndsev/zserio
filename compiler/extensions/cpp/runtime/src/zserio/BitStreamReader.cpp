@@ -400,16 +400,6 @@ BitStreamReader::BitStreamReader(const uint8_t* buffer, size_t bufferBitSize, Bi
                 readLimits)
 {}
 
-void BitStreamReader::chargeArrayMemory(size_t numElements, size_t elementSize)
-{
-    const uint64_t available = m_context.memoryLimit - m_context.memoryUsed;
-    if (elementSize != 0 && static_cast<uint64_t>(numElements) > available / elementSize)
-    {
-        throw CppRuntimeException("BitStreamReader: Memory limit exceeded while reading an array!");
-    }
-    m_context.memoryUsed += static_cast<uint64_t>(numElements) * elementSize;
-}
-
 uint32_t BitStreamReader::readBits(uint8_t numBits)
 {
     checkNumBits(numBits);
