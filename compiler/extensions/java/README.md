@@ -254,7 +254,7 @@ final ReadLimits readLimits = new ReadLimits();
 readLimits.setMemoryLimit(256L * 1024 * 1024); // fixed limit in bytes
 // readLimits.setMemoryLimit(ReadLimits.UNLIMITED); // only UNLIMITED switches the limit off
 readLimits.setMaxDepth(1024); // maximum nesting depth of recursive types
-// readLimits.setMaxDepth(ReadLimits.UNLIMITED); // switches the limit off
+// readLimits.setMaxDepth(ReadLimits.UNLIMITED); // only UNLIMITED switches the limit off
 
 final SomeZserioObject object = SerializeUtil.deserialize(SomeZserioObject.class, bitBuffer, readLimits);
 ```
@@ -275,8 +275,9 @@ and pubsub) as well:
 
 A value of 0 removes its part of the memory limit; when both memory values are 0, the memory limit is switched
 off. This differs from `setMemoryLimit()`, where 0 is a limit of 0 bytes and only `ReadLimits.UNLIMITED`
-switches the limit off. A maximum depth of 0 switches the depth limit off. A value which is not a non-negative
-integer is ignored.
+switches the limit off. In the same way, `zserio.readMaxDepth` set to 0 switches the depth limit off, while
+`setMaxDepth()` takes 0 as a limit of 0 levels which allows no recursive field to be read. A value which is not
+a non-negative integer is ignored.
 
 Please note that the limit bounds how far reading can grow; it is not a budget of the memory really used. The
 24 bytes per object element are a floor, not a bound: a real object, its fields and the objects it holds take
@@ -284,7 +285,9 @@ more, by a factor which depends on the schema. One reader charges every array it
 data are read again after the bit position was set back.
 
 An own implementation of `zserio.runtime.io.BitStreamReader` which does not override the methods for the
-memory limit has no limit, as before this version.
+memory limit has no memory limit, and one which does not override the methods for the depth limit
+(`getMaxDepth()`, `getDepth()`, `enterRecursiveRead()`, `leaveRecursiveRead()`) counts no levels and has no
+depth limit, as before this version.
 
 The JSON reader applies the same maximum depth when it creates the value of a recursive field;
 `zserio.runtime.json.JsonReader` and `zserio.runtime.creator.ZserioTreeCreator` accept `ReadLimits` as a
