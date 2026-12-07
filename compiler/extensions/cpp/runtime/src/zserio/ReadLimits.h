@@ -22,10 +22,6 @@
  * when both values are 0, the memory limit is switched off. A maximum depth of 0 switches the depth limit off.
  */
 
-#ifndef ZSERIO_READ_MAX_DEPTH
-    #define ZSERIO_READ_MAX_DEPTH 256ULL
-#endif
-
 namespace zserio
 {
 
@@ -106,8 +102,11 @@ public:
      */
     static const uint64_t DEFAULT_MEMORY_LIMIT_FACTOR;
 
-    /** Default maximum nesting depth of recursive types (see ZSERIO_READ_MAX_DEPTH). */
-    static constexpr uint64_t DEFAULT_MAX_DEPTH = ZSERIO_READ_MAX_DEPTH;
+    /**
+     * Default maximum nesting depth of recursive types, compiled into the runtime library
+     * (see ZSERIO_READ_MAX_DEPTH). A value of 0 switches the default depth limit off.
+     */
+    static const uint64_t DEFAULT_MAX_DEPTH;
 
     /**
      * Default constructor sets the default limits.
