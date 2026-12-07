@@ -12,7 +12,9 @@ from zserio.float import uint16_to_float, uint32_to_float, uint64_to_float
 from zserio.cppbind import import_cpp_class
 
 
-class BitStreamReader:
+# the reader carries the read limits under the same names as the C++, Java and zserio-cpp17 readers, and the
+# generated code's ReadDepthGuard calls them, so they stay methods of the reader
+class BitStreamReader:  # pylint: disable=too-many-public-methods
     """
     Bit stream reader.
     """
