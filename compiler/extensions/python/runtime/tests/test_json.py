@@ -927,12 +927,8 @@ class JsonTokenizerTest(unittest.TestCase):
 
 def _make_recursive_json(num_levels):
     # JSON of a recursive object: a chain of the given number of nested objects, the innermost one with an array
-    json = ""
-    for i in range(num_levels):
-        json += f'{{"value": {i}, "nested": '
-    json += f'{{"value": {num_levels}, "children": []}}'
-    json += "}" * num_levels
-    return json
+    opening = "".join(f'{{"value": {i}, "nested": ' for i in range(num_levels))
+    return opening + f'{{"value": {num_levels}, "children": []}}' + "}" * num_levels
 
 
 class JsonReaderTest(unittest.TestCase):
