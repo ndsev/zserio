@@ -375,7 +375,7 @@ public class JsonReaderTest
     {
         final int numLevels = (int)ReadLimits.DEFAULT_MAX_DEPTH;
         final ReadLimits readLimits = new ReadLimits();
-        readLimits.setMaxDepth(0);
+        readLimits.setMaxDepth(ReadLimits.UNLIMITED);
         try (final JsonReader jsonReader = new JsonReader(
                      new StringReader(makeRecursiveJson(numLevels)), readLimits))
         {

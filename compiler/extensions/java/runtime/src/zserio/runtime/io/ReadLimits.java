@@ -29,7 +29,9 @@ package zserio.runtime.io;
  * array, which counts also when it is empty. A read which would exceed the maximum depth throws IOException.
  * By default, the maximum depth is 256 levels. This default can be set for the whole process by the system
  * property {@code zserio.readMaxDepth}, which is read once when this class is loaded; a value of 0 switches the
- * depth limit off. The JSON reader applies the same limit when it creates the value of a recursive field.
+ * depth limit off. This differs from {@link #setMaxDepth(long)}, where 0 is a limit of 0 levels and only
+ * {@link #UNLIMITED} switches the limit off. The JSON reader applies the same limit when it creates the value
+ * of a recursive field.
  */
 public final class ReadLimits
 {
@@ -72,7 +74,8 @@ public final class ReadLimits
     {
         memoryLimitMin = DEFAULT_MEMORY_LIMIT_MIN;
         memoryLimitFactor = DEFAULT_MEMORY_LIMIT_FACTOR;
-        maxDepth = DEFAULT_MAX_DEPTH;
+        // the system property switches the limit off by 0
+        maxDepth = (DEFAULT_MAX_DEPTH == 0) ? UNLIMITED : DEFAULT_MAX_DEPTH;
     }
 
     /**
@@ -108,7 +111,8 @@ public final class ReadLimits
     /**
      * Sets the maximum nesting depth of recursive types.
      *
-     * @param maxDepth Maximum number of nesting levels. UNLIMITED or 0 switch the limit off.
+     * @param maxDepth Maximum number of nesting levels. Only UNLIMITED switches the limit off, 0 is a limit of
+     *                 0 levels which allows no recursive field to be read.
      *
      * @throws IllegalArgumentException If the maximum depth is negative.
      */
@@ -127,7 +131,7 @@ public final class ReadLimits
      */
     public long getMaxDepth()
     {
-        return (maxDepth == 0) ? UNLIMITED : maxDepth;
+        return maxDepth;
     }
 
     /**

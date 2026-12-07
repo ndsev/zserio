@@ -179,6 +179,21 @@ public class ZserioTreeCreatorTest
     }
 
     @Test
+    public void recursiveObjectZeroMaxDepth()
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(0);
+        final ZserioTreeCreator creator = new ZserioTreeCreator(CreatorRecursive.typeInfo(), readLimits);
+        creator.beginRoot();
+        creator.setValue("value", 13L);
+        assertThrows(ZserioError.class, () -> creator.beginCompound("nested"));
+        assertThrows(ZserioError.class, () -> creator.beginArray("children"));
+        final Object obj = creator.endRoot();
+        assertTrue(obj instanceof CreatorRecursive);
+        assertEquals(13, ((CreatorRecursive)obj).getValue());
+    }
+
+    @Test
     public void recursiveObjectMaxDepth()
     {
         final ReadLimits readLimits = new ReadLimits();

@@ -99,8 +99,9 @@ public class ReadLimitsTest
         readLimits.setMaxDepth(ReadLimits.UNLIMITED);
         assertEquals(ReadLimits.UNLIMITED, readLimits.getMaxDepth());
 
+        // only UNLIMITED switches the limit off, 0 is a limit
         readLimits.setMaxDepth(0);
-        assertEquals(ReadLimits.UNLIMITED, readLimits.getMaxDepth());
+        assertEquals(0, readLimits.getMaxDepth());
 
         assertThrows(IllegalArgumentException.class, () -> readLimits.setMaxDepth(-1));
 
