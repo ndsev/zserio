@@ -731,10 +731,12 @@ public class ByteArrayBitStreamReader extends ByteArrayBitStreamBase implements 
         if (numElements <= 0 || elementSize <= 0)
             return;
 
-        if (numElements > (memoryLimit - memoryUsed) / elementSize)
+        // both factors are below 2^31, so the 64-bit product cannot overflow
+        final long charge = (long)numElements * elementSize;
+        if (charge > memoryLimit - memoryUsed)
             throw new IOException("ByteArrayBitStreamReader: Memory limit exceeded while reading an array!");
 
-        memoryUsed += (long)numElements * elementSize;
+        memoryUsed += charge;
     }
 
     @Override
