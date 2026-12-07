@@ -261,6 +261,10 @@ read_limits.set_memory_limit(256 * 1024 * 1024)  # fixed limit in bytes
 obj = zserio.deserialize(SomeZserioObject, bitbuffer, read_limits=read_limits)
 ```
 
+The default grows with the size of the input, and the size of the input is chosen by the sender: a sender of
+a 1 MiB message can still make a reader create about 1 GiB. A service which accepts large messages from peers
+it does not fully trust should therefore set a fixed limit which fits its own data.
+
 The defaults can be set for the whole process by the following environment variables, which are read once
 when `zserio` is imported. They apply to readers which the generated code creates itself (SQLite tables,
 services and pubsub) as well:
