@@ -114,12 +114,14 @@ class ReadLimits:
 
         self._memory_limit_min = DEFAULT_MEMORY_LIMIT_MIN
         self._memory_limit_factor = DEFAULT_MEMORY_LIMIT_FACTOR
+        self._is_fixed = False
 
     def set_memory_limit(self, memory_limit: int) -> None:
         """
         Sets a fixed memory limit which does not depend on the size of the read buffer.
 
-        :param memory_limit: Memory limit in bytes. UNLIMITED or 0 switch the limit off.
+        :param memory_limit: Memory limit in bytes. Only UNLIMITED switches the limit off, 0 is a limit of
+                             0 bytes which allows only empty arrays.
         :raises PythonRuntimeException: If the memory limit is negative or bigger than UNLIMITED.
         """
 
@@ -128,6 +130,7 @@ class ReadLimits:
 
         self._memory_limit_min = memory_limit
         self._memory_limit_factor = 0
+        self._is_fixed = True
 
     def get_memory_limit(self, buffer_byte_size: int) -> int:
         """
@@ -136,5 +139,8 @@ class ReadLimits:
         :param buffer_byte_size: Size of the read buffer in bytes.
         :returns: Memory limit in bytes, UNLIMITED when the limit is switched off.
         """
+
+        if self._is_fixed:
+            return self._memory_limit_min
 
         return calc_memory_limit(self._memory_limit_min, self._memory_limit_factor, buffer_byte_size)

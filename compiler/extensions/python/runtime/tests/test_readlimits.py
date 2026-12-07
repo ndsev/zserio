@@ -61,9 +61,10 @@ class ReadLimitsTest(unittest.TestCase):
         self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_memory_limit(0))
         self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_memory_limit(1024 * 1024))
 
+        # only UNLIMITED switches a set limit off, 0 is a limit of 0 bytes
         read_limits.set_memory_limit(0)
-        self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_memory_limit(0))
-        self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_memory_limit(1024 * 1024))
+        self.assertEqual(0, read_limits.get_memory_limit(0))
+        self.assertEqual(0, read_limits.get_memory_limit(1024 * 1024))
 
         with self.assertRaises(PythonRuntimeException):
             read_limits.set_memory_limit(-1)
