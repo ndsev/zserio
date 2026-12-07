@@ -8,7 +8,8 @@ buffer. They are set by the environment variables ``ZSERIO_READ_MEMORY_LIMIT_MIN
 bytes) and ``ZSERIO_READ_MEMORY_LIMIT_FACTOR`` (multiple of the read buffer size). A value of 0 removes its part
 of the limit, when both values are 0, the memory limit is switched off. The default maximum nesting depth of
 recursive types is :obj:`DEFAULT_MAX_DEPTH`, set by the environment variable ``ZSERIO_READ_MAX_DEPTH``; a value
-of 0 switches the depth limit off. A value which is not a non-negative integer is ignored.
+of 0 switches the depth limit off. This differs from :meth:`ReadLimits.set_max_depth`, where 0 is a limit of 0
+levels and only UNLIMITED switches the limit off. A value which is not a non-negative integer is ignored.
 """
 
 import os
@@ -140,7 +141,8 @@ class ReadLimits:
         self._memory_limit_min = DEFAULT_MEMORY_LIMIT_MIN
         self._memory_limit_factor = DEFAULT_MEMORY_LIMIT_FACTOR
         self._is_fixed = False
-        self._max_depth = DEFAULT_MAX_DEPTH
+        # the environment variable switches the limit off by 0
+        self._max_depth = _UNLIMITED if DEFAULT_MAX_DEPTH == 0 else DEFAULT_MAX_DEPTH
 
     def set_memory_limit(self, memory_limit: int) -> None:
         """
@@ -175,7 +177,8 @@ class ReadLimits:
         """
         Sets the maximum nesting depth of recursive types.
 
-        :param max_depth: Maximum number of nesting levels. UNLIMITED or 0 switch the limit off.
+        :param max_depth: Maximum number of nesting levels. Only UNLIMITED switches the limit off, 0 is a limit
+                          of 0 levels which allows no recursive field to be read.
         :raises PythonRuntimeException: If the maximum depth is negative or bigger than UNLIMITED.
         """
 
@@ -191,7 +194,7 @@ class ReadLimits:
         :returns: Maximum number of nesting levels, UNLIMITED when the limit is switched off.
         """
 
-        return ReadLimits.UNLIMITED if self._max_depth == 0 else self._max_depth
+        return self._max_depth
 
 
 class ReadDepthGuard:

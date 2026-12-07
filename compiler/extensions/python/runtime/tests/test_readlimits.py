@@ -108,8 +108,9 @@ class ReadLimitsTest(unittest.TestCase):
         read_limits.set_max_depth(ReadLimits.UNLIMITED)
         self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_max_depth())
 
+        # only UNLIMITED switches the limit off, 0 is a limit
         read_limits.set_max_depth(0)
-        self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_max_depth())
+        self.assertEqual(0, read_limits.get_max_depth())
 
         with self.assertRaises(PythonRuntimeException):
             read_limits.set_max_depth(-1)
@@ -144,7 +145,7 @@ class ReadLimitsTest(unittest.TestCase):
 
     def test_read_depth_guard_recursion_error(self):
         read_limits = ReadLimits()
-        read_limits.set_max_depth(0)
+        read_limits.set_max_depth(ReadLimits.UNLIMITED)
         reader = BitStreamReader(bytes(16), read_limits=read_limits)
 
         # only the outermost level replaces RecursionError, the inner levels let it pass

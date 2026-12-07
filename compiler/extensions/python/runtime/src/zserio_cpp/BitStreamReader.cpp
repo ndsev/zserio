@@ -15,7 +15,8 @@ zserio::ReadLimits toCppReadLimits(const py::object& optionalReadLimits, size_t 
     // the C++ setter takes the limit as it is: only UNLIMITED switches it off, 0 is a limit of 0 bytes
     zserio::ReadLimits readLimits;
     readLimits.setMemoryLimit(memoryLimit);
-    // the python maximum depth is never 0, UNLIMITED is the maximum value of uint64_t in both implementations
+    // the C++ setter takes the maximum depth as it is: only UNLIMITED (the maximum value of uint64_t in both
+    // implementations) switches it off, 0 is a limit of 0 levels
     readLimits.setMaxDepth(pythonReadLimits.attr("get_max_depth")().cast<uint64_t>());
 
     return readLimits;

@@ -159,6 +159,20 @@ class ZserioTreeCreatorTest(unittest.TestCase):
         _create_recursive_levels(creator, readlimits.DEFAULT_MAX_DEPTH + 1)
         self.assertTrue(isinstance(creator.end_root(), CreatorRecursive))
 
+    def test_recursive_object_zero_max_depth(self):
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(0)
+        creator = ZserioTreeCreator(CreatorRecursive.type_info(), read_limits=read_limits)
+        creator.begin_root()
+        creator.set_value("value", 13)
+        with self.assertRaises(PythonRuntimeException):
+            creator.begin_compound("nested")
+        with self.assertRaises(PythonRuntimeException):
+            creator.begin_array("children")
+        obj = creator.end_root()
+        self.assertTrue(isinstance(obj, CreatorRecursive))
+        self.assertEqual(13, obj.value)
+
     def test_recursive_object_max_depth(self):
         read_limits = ReadLimits()
         read_limits.set_max_depth(2)

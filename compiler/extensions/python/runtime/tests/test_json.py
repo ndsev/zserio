@@ -1290,7 +1290,7 @@ class JsonReaderTest(unittest.TestCase):
         try:
             num_levels = readlimits.DEFAULT_MAX_DEPTH
             read_limits = ReadLimits()
-            read_limits.set_max_depth(0)
+            read_limits.set_max_depth(ReadLimits.UNLIMITED)
             json_reader = JsonReader(io.StringIO(_make_recursive_json(num_levels)), read_limits=read_limits)
             self.assertTrue(isinstance(json_reader.read(CreatorRecursive.type_info()), CreatorRecursive))
         finally:

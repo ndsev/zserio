@@ -360,8 +360,18 @@ class BitStreamReaderReadLimitsTest(unittest.TestCase):
         reader = BitStreamReader.from_bitbuffer(BitBuffer(data, 17), read_limits=read_limits)
         self.assertEqual(10, reader.max_depth)
 
-        read_limits.set_max_depth(0)
+        read_limits.set_max_depth(ReadLimits.UNLIMITED)
         self.assertEqual(ReadLimits.UNLIMITED, BitStreamReader(data, read_limits=read_limits).max_depth)
+
+    def test_recursive_read_zero_max_depth(self):
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(0)
+        reader = BitStreamReader(bytes(16), read_limits=read_limits)
+
+        self.assertEqual(0, reader.max_depth)
+        with self.assertRaises(PythonRuntimeException):
+            reader.enter_recursive_read()
+        self.assertEqual(0, reader.depth)
 
     def test_recursive_read(self):
         read_limits = ReadLimits()
