@@ -103,6 +103,9 @@ class ReadLimits:
     The amount charged only grows within one reader. Reading the same data again after the bit position was
     set back charges it again.
 
+    A reader which only imitates :class:`zserio.bitreader.BitStreamReader` and has no ``charge_array_memory``
+    method still reads, but the arrays it reads are not charged, so it is not protected by any memory limit.
+
     By default, the memory limit is the larger of :obj:`DEFAULT_MEMORY_LIMIT_MIN` and
     :obj:`DEFAULT_MEMORY_LIMIT_FACTOR` times the size of the read buffer, see the module documentation.
     """
