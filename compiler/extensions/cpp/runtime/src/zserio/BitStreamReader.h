@@ -493,7 +493,20 @@ public:
      *
      * \throw CppRuntimeException When the charged memory would exceed the memory limit.
      */
-    void chargeArrayMemory(size_t numElements, size_t elementSize);
+    void chargeArrayMemory(size_t numElements, size_t elementSize)
+    {
+        if (numElements == 0)
+        {
+            return;
+        }
+
+        const uint64_t available = m_context.memoryLimit - m_context.memoryUsed;
+        if (elementSize != 0 && static_cast<uint64_t>(numElements) > available / elementSize)
+        {
+            throw CppRuntimeException("BitStreamReader: Memory limit exceeded while reading an array!");
+        }
+        m_context.memoryUsed += static_cast<uint64_t>(numElements) * elementSize;
+    }
 
     /**
      * Gets the maximum nesting depth of recursive types.

@@ -536,226 +536,6 @@ class ArrayTest(unittest.TestCase):
         self._test_packed_array(array_traits, [ArrayObject(0xAB), ArrayObject(0xCD), ArrayObject(0xEF)])
         self._test_packed_array(array_traits, [ArrayObject(0x01), ArrayObject(0x02), ArrayObject(0x03)])
 
-    def test_packed_array_memory_limit(self):
-        array_traits = BitFieldArrayTraits(32)
-        array_values = [100, 101, 102, 103, 104, 105, 106, 107, 108, 109]
-        needed_memory = len(array_values) * ARRAY_ELEMENT_SIZE
-        array = Array(array_traits, array_values, is_auto=True)
-        writer = BitStreamWriter()
-        array.write_packed(writer)
-
-        # limit which is exactly enough
-        read_limits = ReadLimits()
-        read_limits.set_memory_limit(needed_memory)
-        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
-        read_array = Array.from_reader_packed(array_traits, reader, is_auto=True)
-        self.assertEqual(array, read_array)
-        self.assertEqual(needed_memory, reader.memory_used)
-
-        # limit which is one byte too small
-        read_limits.set_memory_limit(needed_memory - 1)
-        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
-        read_array = Array(array_traits, is_auto=True)
-        with self.assertRaises(PythonRuntimeException) as context:
-            read_array.read_packed(reader)
-        self.assertEqual(
-            "BitStreamReader: Memory limit exceeded while reading an array!", str(context.exception)
-        )
-        self.assertEqual(0, len(read_array))
-
-        # limit switched off
-        read_limits.set_memory_limit(ReadLimits.UNLIMITED)
-        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
-        read_array = Array.from_reader_packed(array_traits, reader, is_auto=True)
-        self.assertEqual(array, read_array)
-        self.assertEqual(needed_memory, reader.memory_used)
-
-    def test_packed_array_memory_limit_shared_by_arrays(self):
-        array_traits = BitFieldArrayTraits(16)
-        array_values = [10, 11, 12, 13, 14]
-        needed_memory = len(array_values) * ARRAY_ELEMENT_SIZE
-        array = Array(array_traits, array_values, is_auto=True)
-        writer = BitStreamWriter()
-        array.write_packed(writer)
-        array.write_packed(writer)
-
-        read_limits = ReadLimits()
-        read_limits.set_memory_limit(2 * needed_memory)
-        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
-        self.assertEqual(array, Array.from_reader_packed(array_traits, reader, is_auto=True))
-        self.assertEqual(array, Array.from_reader_packed(array_traits, reader, is_auto=True))
-        self.assertEqual(2 * needed_memory, reader.memory_used)
-
-        # reading the same data again charges it again
-        reader.bitposition = 0
-        with self.assertRaises(PythonRuntimeException):
-            Array.from_reader_packed(array_traits, reader, is_auto=True)
-
-    def test_packed_object_array_memory_limit(self):
-        array_traits = ObjectArrayTraits(ArrayTest.ArrayObjectElementFactory)
-        array_values = [ArrayObject(0xAB), ArrayObject(0xCD), ArrayObject(0xEF)]
-        needed_memory = len(array_values) * ARRAY_ELEMENT_SIZE
-        array = Array(array_traits, array_values, is_auto=True)
-        writer = BitStreamWriter()
-        array.write_packed(writer)
-
-        read_limits = ReadLimits()
-        read_limits.set_memory_limit(needed_memory)
-        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
-        self.assertEqual(array, Array.from_reader_packed(array_traits, reader, is_auto=True))
-        self.assertEqual(needed_memory, reader.memory_used)
-
-        read_limits.set_memory_limit(needed_memory - 1)
-        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
-        with self.assertRaises(PythonRuntimeException):
-            Array.from_reader_packed(array_traits, reader, is_auto=True)
-
-    def test_array_memory_limit(self):
-        array_traits = BitFieldArrayTraits(32)
-        array_values = [100, 101, 102, 103, 104, 105, 106, 107, 108, 109]
-        needed_memory = len(array_values) * ARRAY_ELEMENT_SIZE
-        array = Array(array_traits, array_values, is_auto=True)
-        writer = BitStreamWriter()
-        array.write(writer)
-
-        # limit which is exactly enough
-        read_limits = ReadLimits()
-        read_limits.set_memory_limit(needed_memory)
-        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
-        read_array = Array.from_reader(array_traits, reader, is_auto=True)
-        self.assertEqual(array, read_array)
-        self.assertEqual(needed_memory, reader.memory_used)
-
-        # limit which is one byte too small
-        read_limits.set_memory_limit(needed_memory - 1)
-        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
-        read_array = Array(array_traits, is_auto=True)
-        with self.assertRaises(PythonRuntimeException) as context:
-            read_array.read(reader)
-        self.assertEqual(
-            "BitStreamReader: Memory limit exceeded while reading an array!", str(context.exception)
-        )
-        self.assertEqual(0, len(read_array))
-
-        # limit switched off
-        read_limits.set_memory_limit(ReadLimits.UNLIMITED)
-        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
-        read_array = Array.from_reader(array_traits, reader, is_auto=True)
-        self.assertEqual(array, read_array)
-        self.assertEqual(needed_memory, reader.memory_used)
-
-    def test_implicit_array_memory_limit(self):
-        array_traits = BitFieldArrayTraits(8)
-        array_values = [1, 2, 3, 4, 5, 6, 7, 8]
-        needed_memory = len(array_values) * ARRAY_ELEMENT_SIZE
-        array = Array(array_traits, array_values, is_implicit=True)
-        writer = BitStreamWriter()
-        array.write(writer)
-
-        read_limits = ReadLimits()
-        read_limits.set_memory_limit(needed_memory)
-        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
-        self.assertEqual(array, Array.from_reader(array_traits, reader, is_implicit=True))
-        self.assertEqual(needed_memory, reader.memory_used)
-
-        read_limits.set_memory_limit(needed_memory - 1)
-        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
-        with self.assertRaises(PythonRuntimeException):
-            Array.from_reader(array_traits, reader, is_implicit=True)
-
-    def test_object_array_memory_limit(self):
-        array_traits = ObjectArrayTraits(ArrayTest.ArrayObjectElementFactory)
-        array_values = [ArrayObject(0xAB), ArrayObject(0xCD), ArrayObject(0xEF)]
-        needed_memory = len(array_values) * ARRAY_ELEMENT_SIZE
-        array = Array(array_traits, array_values, is_auto=True)
-        writer = BitStreamWriter()
-        array.write(writer)
-
-        read_limits = ReadLimits()
-        read_limits.set_memory_limit(needed_memory)
-        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
-        self.assertEqual(array, Array.from_reader(array_traits, reader, is_auto=True))
-        self.assertEqual(needed_memory, reader.memory_used)
-
-        read_limits.set_memory_limit(needed_memory - 1)
-        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
-        with self.assertRaises(PythonRuntimeException):
-            Array.from_reader(array_traits, reader, is_auto=True)
-
-    class ArrayEmptyObject:
-        """Element which occupies no bits in the stream, like an empty structure."""
-
-        def __eq__(self, other):
-            return isinstance(other, ArrayTest.ArrayEmptyObject)
-
-        def __hash__(self):
-            return 0
-
-        @staticmethod
-        def bitsizeof(_bitposition=0):
-            return 0
-
-        @staticmethod
-        def initialize_offsets(bitposition=0):
-            return bitposition
-
-        @staticmethod
-        def write(_writer):
-            pass
-
-    class ArrayEmptyObjectElementFactory:
-        IS_OBJECT_PACKABLE = False
-
-        @staticmethod
-        def create(_reader, _index):
-            return ArrayTest.ArrayEmptyObject()
-
-    def test_empty_object_array_memory_limit(self):
-        array_traits = ObjectArrayTraits(ArrayTest.ArrayEmptyObjectElementFactory)
-        array_values = [ArrayTest.ArrayEmptyObject() for _ in range(5)]
-        needed_memory = len(array_values) * ARRAY_ELEMENT_SIZE
-        array = Array(array_traits, array_values, is_auto=True)
-        writer = BitStreamWriter()
-        array.write(writer)
-        self.assertEqual(8, writer.bitposition)  # only the array length occupies bits
-
-        read_limits = ReadLimits()
-        read_limits.set_memory_limit(needed_memory)
-        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
-        self.assertEqual(array, Array.from_reader(array_traits, reader, is_auto=True))
-        self.assertEqual(needed_memory, reader.memory_used)
-
-        read_limits.set_memory_limit(needed_memory - 1)
-        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
-        read_array = Array(array_traits, is_auto=True)
-        with self.assertRaises(PythonRuntimeException) as context:
-            read_array.read(reader)
-        self.assertEqual(
-            "BitStreamReader: Memory limit exceeded while reading an array!", str(context.exception)
-        )
-        self.assertEqual(0, len(read_array))
-
-    def test_array_memory_limit_shared_with_packed_array(self):
-        array_traits = BitFieldArrayTraits(16)
-        array_values = [10, 11, 12, 13, 14]
-        needed_memory = len(array_values) * ARRAY_ELEMENT_SIZE
-        array = Array(array_traits, array_values, is_auto=True)
-        writer = BitStreamWriter()
-        array.write(writer)
-        array.write_packed(writer)
-
-        read_limits = ReadLimits()
-        read_limits.set_memory_limit(2 * needed_memory)
-        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
-        self.assertEqual(array, Array.from_reader(array_traits, reader, is_auto=True))
-        self.assertEqual(array, Array.from_reader_packed(array_traits, reader, is_auto=True))
-        self.assertEqual(2 * needed_memory, reader.memory_used)
-
-        # reading the same data again charges it again
-        reader.bitposition = 0
-        with self.assertRaises(PythonRuntimeException):
-            Array.from_reader(array_traits, reader, is_auto=True)
-
     @staticmethod
     def _set_offset_method(_index, _bitoffset):
         pass
@@ -1270,3 +1050,321 @@ class ArrayTest(unittest.TestCase):
         )
 
     PACKING_DESCRIPTOR_BITSIZE = 1 + 6
+
+
+class ArrayReadLimitsTest(unittest.TestCase):
+
+    def test_packed_array_memory_limit(self):
+        array_traits = BitFieldArrayTraits(32)
+        array_values = [100, 101, 102, 103, 104, 105, 106, 107, 108, 109]
+        needed_memory = len(array_values) * ARRAY_ELEMENT_SIZE
+        array = Array(array_traits, array_values, is_auto=True)
+        writer = BitStreamWriter()
+        array.write_packed(writer)
+
+        # limit which is exactly enough
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(needed_memory)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        read_array = Array.from_reader_packed(array_traits, reader, is_auto=True)
+        self.assertEqual(array, read_array)
+        self.assertEqual(needed_memory, reader.memory_used)
+
+        # limit which is one byte too small
+        read_limits.set_memory_limit(needed_memory - 1)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        read_array = Array(array_traits, is_auto=True)
+        with self.assertRaises(PythonRuntimeException) as context:
+            read_array.read_packed(reader)
+        self.assertEqual(
+            "BitStreamReader: Memory limit exceeded while reading an array!", str(context.exception)
+        )
+        self.assertEqual(0, len(read_array))
+
+        # limit switched off
+        read_limits.set_memory_limit(ReadLimits.UNLIMITED)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        read_array = Array.from_reader_packed(array_traits, reader, is_auto=True)
+        self.assertEqual(array, read_array)
+        self.assertEqual(needed_memory, reader.memory_used)
+
+    def test_packed_array_zero_memory_limit(self):
+        array_traits = BitFieldArrayTraits(32)
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(0)
+
+        # an empty array needs no memory
+        writer = BitStreamWriter()
+        Array(array_traits, [], is_auto=True).write_packed(writer)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        self.assertEqual(0, len(Array.from_reader_packed(array_traits, reader, is_auto=True)))
+        self.assertEqual(0, reader.memory_used)
+
+        # a non-empty array is refused
+        writer = BitStreamWriter()
+        Array(array_traits, [1], is_auto=True).write_packed(writer)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        with self.assertRaises(PythonRuntimeException):
+            Array.from_reader_packed(array_traits, reader, is_auto=True)
+
+    def test_packed_array_memory_limit_shared_by_arrays(self):
+        array_traits = BitFieldArrayTraits(16)
+        array_values = [10, 11, 12, 13, 14]
+        needed_memory = len(array_values) * ARRAY_ELEMENT_SIZE
+        array = Array(array_traits, array_values, is_auto=True)
+        writer = BitStreamWriter()
+        array.write_packed(writer)
+        array.write_packed(writer)
+
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(2 * needed_memory)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        self.assertEqual(array, Array.from_reader_packed(array_traits, reader, is_auto=True))
+        self.assertEqual(array, Array.from_reader_packed(array_traits, reader, is_auto=True))
+        self.assertEqual(2 * needed_memory, reader.memory_used)
+
+        # reading the same data again charges it again
+        reader.bitposition = 0
+        with self.assertRaises(PythonRuntimeException):
+            Array.from_reader_packed(array_traits, reader, is_auto=True)
+
+    def test_packed_object_array_memory_limit(self):
+        array_traits = ObjectArrayTraits(ArrayTest.ArrayObjectElementFactory)
+        array_values = [ArrayObject(0xAB), ArrayObject(0xCD), ArrayObject(0xEF)]
+        needed_memory = len(array_values) * ARRAY_ELEMENT_SIZE
+        array = Array(array_traits, array_values, is_auto=True)
+        writer = BitStreamWriter()
+        array.write_packed(writer)
+
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(needed_memory)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        self.assertEqual(array, Array.from_reader_packed(array_traits, reader, is_auto=True))
+        self.assertEqual(needed_memory, reader.memory_used)
+
+        read_limits.set_memory_limit(needed_memory - 1)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        with self.assertRaises(PythonRuntimeException):
+            Array.from_reader_packed(array_traits, reader, is_auto=True)
+
+    def test_array_memory_limit(self):
+        array_traits = BitFieldArrayTraits(32)
+        array_values = [100, 101, 102, 103, 104, 105, 106, 107, 108, 109]
+        needed_memory = len(array_values) * ARRAY_ELEMENT_SIZE
+        array = Array(array_traits, array_values, is_auto=True)
+        writer = BitStreamWriter()
+        array.write(writer)
+
+        # limit which is exactly enough
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(needed_memory)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        read_array = Array.from_reader(array_traits, reader, is_auto=True)
+        self.assertEqual(array, read_array)
+        self.assertEqual(needed_memory, reader.memory_used)
+
+        # limit which is one byte too small
+        read_limits.set_memory_limit(needed_memory - 1)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        read_array = Array(array_traits, is_auto=True)
+        with self.assertRaises(PythonRuntimeException) as context:
+            read_array.read(reader)
+        self.assertEqual(
+            "BitStreamReader: Memory limit exceeded while reading an array!", str(context.exception)
+        )
+        self.assertEqual(0, len(read_array))
+
+        # limit switched off
+        read_limits.set_memory_limit(ReadLimits.UNLIMITED)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        read_array = Array.from_reader(array_traits, reader, is_auto=True)
+        self.assertEqual(array, read_array)
+        self.assertEqual(needed_memory, reader.memory_used)
+
+    def test_implicit_array_memory_limit(self):
+        array_traits = BitFieldArrayTraits(8)
+        array_values = [1, 2, 3, 4, 5, 6, 7, 8]
+        needed_memory = len(array_values) * ARRAY_ELEMENT_SIZE
+        array = Array(array_traits, array_values, is_implicit=True)
+        writer = BitStreamWriter()
+        array.write(writer)
+
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(needed_memory)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        self.assertEqual(array, Array.from_reader(array_traits, reader, is_implicit=True))
+        self.assertEqual(needed_memory, reader.memory_used)
+
+        read_limits.set_memory_limit(needed_memory - 1)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        with self.assertRaises(PythonRuntimeException):
+            Array.from_reader(array_traits, reader, is_implicit=True)
+
+    def test_object_array_memory_limit(self):
+        array_traits = ObjectArrayTraits(ArrayTest.ArrayObjectElementFactory)
+        array_values = [ArrayObject(0xAB), ArrayObject(0xCD), ArrayObject(0xEF)]
+        needed_memory = len(array_values) * ARRAY_ELEMENT_SIZE
+        array = Array(array_traits, array_values, is_auto=True)
+        writer = BitStreamWriter()
+        array.write(writer)
+
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(needed_memory)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        self.assertEqual(array, Array.from_reader(array_traits, reader, is_auto=True))
+        self.assertEqual(needed_memory, reader.memory_used)
+
+        read_limits.set_memory_limit(needed_memory - 1)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        with self.assertRaises(PythonRuntimeException):
+            Array.from_reader(array_traits, reader, is_auto=True)
+
+    class ArrayEmptyObject:
+        """Element which occupies no bits in the stream, like an empty structure."""
+
+        def __eq__(self, other):
+            return isinstance(other, ArrayReadLimitsTest.ArrayEmptyObject)
+
+        def __hash__(self):
+            return 0
+
+        @staticmethod
+        def bitsizeof(_bitposition=0):
+            return 0
+
+        @staticmethod
+        def initialize_offsets(bitposition=0):
+            return bitposition
+
+        @staticmethod
+        def write(_writer):
+            pass
+
+    class ArrayEmptyObjectElementFactory:
+        IS_OBJECT_PACKABLE = False
+
+        @staticmethod
+        def create(_reader, _index):
+            return ArrayReadLimitsTest.ArrayEmptyObject()
+
+    def test_empty_object_array_memory_limit(self):
+        array_traits = ObjectArrayTraits(ArrayReadLimitsTest.ArrayEmptyObjectElementFactory)
+        array_values = [ArrayReadLimitsTest.ArrayEmptyObject() for _ in range(5)]
+        needed_memory = len(array_values) * ARRAY_ELEMENT_SIZE
+        array = Array(array_traits, array_values, is_auto=True)
+        writer = BitStreamWriter()
+        array.write(writer)
+        self.assertEqual(8, writer.bitposition)  # only the array length occupies bits
+
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(needed_memory)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        self.assertEqual(array, Array.from_reader(array_traits, reader, is_auto=True))
+        self.assertEqual(needed_memory, reader.memory_used)
+
+        read_limits.set_memory_limit(needed_memory - 1)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        read_array = Array(array_traits, is_auto=True)
+        with self.assertRaises(PythonRuntimeException) as context:
+            read_array.read(reader)
+        self.assertEqual(
+            "BitStreamReader: Memory limit exceeded while reading an array!", str(context.exception)
+        )
+        self.assertEqual(0, len(read_array))
+
+    def test_array_memory_limit_shared_with_packed_array(self):
+        array_traits = BitFieldArrayTraits(16)
+        array_values = [10, 11, 12, 13, 14]
+        needed_memory = len(array_values) * ARRAY_ELEMENT_SIZE
+        array = Array(array_traits, array_values, is_auto=True)
+        writer = BitStreamWriter()
+        array.write(writer)
+        array.write_packed(writer)
+
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(2 * needed_memory)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        self.assertEqual(array, Array.from_reader(array_traits, reader, is_auto=True))
+        self.assertEqual(array, Array.from_reader_packed(array_traits, reader, is_auto=True))
+        self.assertEqual(2 * needed_memory, reader.memory_used)
+
+        # reading the same data again charges it again
+        reader.bitposition = 0
+        with self.assertRaises(PythonRuntimeException):
+            Array.from_reader(array_traits, reader, is_auto=True)
+
+    def test_array_zero_memory_limit(self):
+        array_traits = BitFieldArrayTraits(32)
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(0)
+
+        # an empty array needs no memory
+        writer = BitStreamWriter()
+        Array(array_traits, [], is_auto=True).write(writer)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        self.assertEqual(0, len(Array.from_reader(array_traits, reader, is_auto=True)))
+        self.assertEqual(0, reader.memory_used)
+
+        # a non-empty array is refused
+        writer = BitStreamWriter()
+        Array(array_traits, [1], is_auto=True).write(writer)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        with self.assertRaises(PythonRuntimeException):
+            Array.from_reader(array_traits, reader, is_auto=True)
+
+    def test_array_length_beyond_buffer_and_memory_limit(self):
+        # the length is passed by the caller and exceeds both the buffer and the memory limit
+        read_length = 1000
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(read_length * ARRAY_ELEMENT_SIZE - 1)
+
+        # elements of a constant bit size: the check against the buffer comes first
+        array_traits = BitFieldArrayTraits(32)
+        writer = BitStreamWriter()
+        Array(array_traits, [1, 2, 3]).write(writer)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        with self.assertRaises(PythonRuntimeException) as context:
+            Array.from_reader(array_traits, reader, read_length)
+        self.assertEqual("BitStreamReader: Reading beyond the stream end!", str(context.exception))
+        self.assertEqual(0, reader.memory_used)
+
+        # elements of a variable bit size: only the memory limit can refuse the length before reading
+        array_traits = ObjectArrayTraits(ArrayTest.ArrayObjectElementFactory)
+        writer = BitStreamWriter()
+        Array(array_traits, [ArrayObject(0xAB), ArrayObject(0xCD), ArrayObject(0xEF)]).write(writer)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        with self.assertRaises(PythonRuntimeException) as context:
+            Array.from_reader(array_traits, reader, read_length)
+        self.assertEqual(
+            "BitStreamReader: Memory limit exceeded while reading an array!", str(context.exception)
+        )
+        self.assertEqual(0, reader.memory_used)
+
+    class ImitatingReader:
+        """Reader which only imitates BitStreamReader and has no charge_array_memory method."""
+
+        def __init__(self, reader):
+            self._reader = reader
+
+        def __getattr__(self, name):
+            if name == "charge_array_memory":
+                raise AttributeError(name)
+            return getattr(self._reader, name)
+
+    def test_reader_without_charge_method(self):
+        array_traits = ObjectArrayTraits(ArrayTest.ArrayObjectElementFactory)
+        array_values = [ArrayObject(0xAB), ArrayObject(0xCD), ArrayObject(0xEF)]
+        array = Array(array_traits, array_values, is_auto=True)
+        writer = BitStreamWriter()
+        array.write(writer)
+        array.write_packed(writer)
+
+        # such a reader is not charged, so even a zero limit of the reader behind it refuses nothing
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(0)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        imitating_reader = ArrayReadLimitsTest.ImitatingReader(reader)
+        self.assertFalse(hasattr(imitating_reader, "charge_array_memory"))
+        self.assertEqual(array, Array.from_reader(array_traits, imitating_reader, is_auto=True))
+        self.assertEqual(array, Array.from_reader_packed(array_traits, imitating_reader, is_auto=True))
+        self.assertEqual(0, reader.memory_used)

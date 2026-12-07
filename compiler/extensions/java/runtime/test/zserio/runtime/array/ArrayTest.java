@@ -1621,6 +1621,35 @@ public class ArrayTest
     }
 
     @Test
+    public void packedArrayZeroMemoryLimit() throws IOException
+    {
+        final ArrayTraits arrayTraits = new ArrayTraits.SignedBitFieldIntArrayTraits(32);
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMemoryLimit(0);
+
+        // an empty array needs no memory
+        final BitBuffer emptyBitBuffer = writePackedAutoArray(
+                new Array(new RawArray.IntRawArray(new int[] {}), arrayTraits, ArrayType.AUTO), 1);
+        try (final ByteArrayBitStreamReader reader = new ByteArrayBitStreamReader(
+                     emptyBitBuffer, 1024, readLimits))
+        {
+            final Array readArray = new Array(new RawArray.IntRawArray(), arrayTraits, ArrayType.AUTO);
+            readArray.readPacked(reader);
+            assertEquals(0, readArray.size());
+            assertEquals(0, reader.getMemoryUsed());
+        }
+
+        // a non-empty array is refused
+        final BitBuffer bitBuffer = writePackedAutoArray(
+                new Array(new RawArray.IntRawArray(new int[] {1}), arrayTraits, ArrayType.AUTO), 1);
+        try (final ByteArrayBitStreamReader reader = new ByteArrayBitStreamReader(bitBuffer, 1024, readLimits))
+        {
+            final Array readArray = new Array(new RawArray.IntRawArray(), arrayTraits, ArrayType.AUTO);
+            assertThrows(IOException.class, () -> readArray.readPacked(reader));
+        }
+    }
+
+    @Test
     public void packedArrayMemoryLimitSharedByArrays() throws IOException
     {
         final RawArray rawArray = new RawArray.ShortRawArray(new short[] {10, 11, 12, 13, 14});
@@ -1839,6 +1868,80 @@ public class ArrayTest
             reader.setBitPosition(0);
             final Array readArray3 = new Array(new RawArray.ShortRawArray(), arrayTraits, ArrayType.AUTO);
             assertThrows(IOException.class, () -> readArray3.read(reader));
+        }
+    }
+
+    @Test
+    public void arrayZeroMemoryLimit() throws IOException
+    {
+        final ArrayTraits arrayTraits = new ArrayTraits.SignedBitFieldIntArrayTraits(32);
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMemoryLimit(0);
+
+        // an empty array needs no memory
+        final BitBuffer emptyBitBuffer =
+                writeArray(new Array(new RawArray.IntRawArray(new int[] {}), arrayTraits, ArrayType.AUTO));
+        try (final ByteArrayBitStreamReader reader = new ByteArrayBitStreamReader(
+                     emptyBitBuffer, 1024, readLimits))
+        {
+            final Array readArray = new Array(new RawArray.IntRawArray(), arrayTraits, ArrayType.AUTO);
+            readArray.read(reader);
+            assertEquals(0, readArray.size());
+            assertEquals(0, reader.getMemoryUsed());
+        }
+
+        // a non-empty array is refused
+        final BitBuffer bitBuffer =
+                writeArray(new Array(new RawArray.IntRawArray(new int[] {1}), arrayTraits, ArrayType.AUTO));
+        try (final ByteArrayBitStreamReader reader = new ByteArrayBitStreamReader(bitBuffer, 1024, readLimits))
+        {
+            final Array readArray = new Array(new RawArray.IntRawArray(), arrayTraits, ArrayType.AUTO);
+            assertThrows(IOException.class, () -> readArray.read(reader));
+        }
+    }
+
+    @Test
+    public void arrayLengthBeyondBufferAndMemoryLimit() throws IOException
+    {
+        // the length is passed by the caller and exceeds both the buffer and the memory limit
+        final int readLength = 1000;
+
+        // elements of a constant bit size: the check against the buffer comes first
+        final ArrayTraits intArrayTraits = new ArrayTraits.SignedBitFieldIntArrayTraits(32);
+        final BitBuffer intBitBuffer = writeArray(
+                new Array(new RawArray.IntRawArray(new int[] {1, 2, 3}), intArrayTraits, ArrayType.NORMAL));
+        final ReadLimits intReadLimits = new ReadLimits();
+        intReadLimits.setMemoryLimit(readLength * 4 - 1);
+        try (final ByteArrayBitStreamReader reader = new ByteArrayBitStreamReader(
+                     intBitBuffer, 1024, intReadLimits))
+        {
+            final Array readArray = new Array(new RawArray.IntRawArray(), intArrayTraits, ArrayType.NORMAL);
+            final IOException exception =
+                    assertThrows(IOException.class, () -> readArray.read(reader, readLength));
+            assertEquals("Array: Array size exceeds buffer length!", exception.getMessage());
+            assertEquals(0, reader.getMemoryUsed());
+        }
+
+        // elements of a variable bit size: only the memory limit can refuse the length before reading
+        final ArrayTraits objectArrayTraits = new ArrayTraits.WritePackableObjectArrayTraits<ArrayObject>(
+                new PackableArrayObjectElementFactory());
+        final BitBuffer objectBitBuffer = writeArray(new Array(
+                new RawArray.ObjectRawArray<>(ArrayObject.class,
+                        new ArrayObject[] {new ArrayObject((byte)0x2B), new ArrayObject((byte)0x4D),
+                                new ArrayObject((byte)0x6F)}),
+                objectArrayTraits, ArrayType.NORMAL));
+        final ReadLimits objectReadLimits = new ReadLimits();
+        objectReadLimits.setMemoryLimit((long)readLength * RawArray.OBJECT_ELEMENT_SIZE - 1);
+        try (final ByteArrayBitStreamReader reader = new ByteArrayBitStreamReader(
+                     objectBitBuffer, 1024, objectReadLimits))
+        {
+            final Array readArray = new Array(
+                    new RawArray.ObjectRawArray<>(ArrayObject.class), objectArrayTraits, ArrayType.NORMAL);
+            final IOException exception =
+                    assertThrows(IOException.class, () -> readArray.read(reader, readLength));
+            assertEquals("ByteArrayBitStreamReader: Memory limit exceeded while reading an array!",
+                    exception.getMessage());
+            assertEquals(0, reader.getMemoryUsed());
         }
     }
 

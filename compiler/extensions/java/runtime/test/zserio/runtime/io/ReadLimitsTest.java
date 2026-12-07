@@ -74,9 +74,10 @@ public class ReadLimitsTest
         assertEquals(ReadLimits.UNLIMITED, readLimits.getMemoryLimit(0));
         assertEquals(ReadLimits.UNLIMITED, readLimits.getMemoryLimit(1024 * 1024));
 
+        // only UNLIMITED switches a set limit off, 0 is a limit of 0 bytes
         readLimits.setMemoryLimit(0);
-        assertEquals(ReadLimits.UNLIMITED, readLimits.getMemoryLimit(0));
-        assertEquals(ReadLimits.UNLIMITED, readLimits.getMemoryLimit(1024 * 1024));
+        assertEquals(0, readLimits.getMemoryLimit(0));
+        assertEquals(0, readLimits.getMemoryLimit(1024 * 1024));
 
         assertThrows(IllegalArgumentException.class, () -> readLimits.setMemoryLimit(-1));
     }
@@ -98,8 +99,9 @@ public class ReadLimitsTest
         readLimits.setMaxDepth(ReadLimits.UNLIMITED);
         assertEquals(ReadLimits.UNLIMITED, readLimits.getMaxDepth());
 
+        // only UNLIMITED switches the limit off, 0 is a limit
         readLimits.setMaxDepth(0);
-        assertEquals(ReadLimits.UNLIMITED, readLimits.getMaxDepth());
+        assertEquals(0, readLimits.getMaxDepth());
 
         assertThrows(IllegalArgumentException.class, () -> readLimits.setMaxDepth(-1));
 

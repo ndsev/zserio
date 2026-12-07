@@ -3,11 +3,15 @@ package zserio.runtime.io;
 /**
  * Limits which bound the memory a single reader can create and the nesting depth it can read.
  * <p>
- * Each array read charges its number of elements multiplied by the size of one element in memory against
- * the memory limit, once, before its first element is created. A read which would exceed the limit throws
- * IOException. The size of one element is the width of a primitive element, 8 bytes for an element of an enum
- * type and 24 bytes for any other object element (a reference and a minimal object). The charged amount is
- * an estimate: the memory really used can be higher, especially while an array grows.
+ * Every array read charges its number of elements multiplied by the size of one element in memory
+ * against the memory limit, once, before its first element is created. A read which would exceed the limit
+ * throws IOException. The size of one element is the width of a primitive element, 8 bytes for an element of
+ * an enum type and 24 bytes for any other object element (a reference and a minimal object).
+ * <p>
+ * The limit bounds how far reading can grow; it is not a budget of the memory really used. The 24 bytes per
+ * object element are a floor, not a bound: a real object, its fields and the objects it holds take more, by a
+ * factor which depends on the schema. While an array grows, its old and its new storage also exist at the same
+ * time.
  * <p>
  * The amount charged only grows within one reader. Reading the same data again after the bit position was set
  * back charges it again.
@@ -16,14 +20,18 @@ package zserio.runtime.io;
  * defaults can be set for the whole process by the system properties {@code zserio.readMemoryLimitMin}
  * (minimum memory limit in bytes) and {@code zserio.readMemoryLimitFactor} (multiple of the read buffer size),
  * which are read once when this class is loaded. A value of 0 removes its part of the limit, when both values
- * are 0, the memory limit is switched off. A value which is not a non-negative integer is ignored.
+ * are 0, the memory limit is switched off. A value which is not a non-negative integer is ignored. This differs
+ * from {@link #setMemoryLimit(long)}, where 0 is a limit of 0 bytes and only {@link #UNLIMITED} switches the
+ * limit off.
  * <p>
  * Each read of a recursive field, a field whose type is the type that contains it, enters one nesting level
  * and leaves it when that read ends. Such a field is an optional field, which counts when it is present, or an
  * array, which counts also when it is empty. A read which would exceed the maximum depth throws IOException.
  * By default, the maximum depth is 256 levels. This default can be set for the whole process by the system
  * property {@code zserio.readMaxDepth}, which is read once when this class is loaded; a value of 0 switches the
- * depth limit off. The JSON reader applies the same limit when it creates the value of a recursive field.
+ * depth limit off. This differs from {@link #setMaxDepth(long)}, where 0 is a limit of 0 levels and only
+ * {@link #UNLIMITED} switches the limit off. The JSON reader applies the same limit when it creates the value
+ * of a recursive field.
  */
 public final class ReadLimits
 {
@@ -66,13 +74,15 @@ public final class ReadLimits
     {
         memoryLimitMin = DEFAULT_MEMORY_LIMIT_MIN;
         memoryLimitFactor = DEFAULT_MEMORY_LIMIT_FACTOR;
-        maxDepth = DEFAULT_MAX_DEPTH;
+        // the system property switches the limit off by 0
+        maxDepth = (DEFAULT_MAX_DEPTH == 0) ? UNLIMITED : DEFAULT_MAX_DEPTH;
     }
 
     /**
      * Sets a fixed memory limit which does not depend on the size of the read buffer.
      *
-     * @param memoryLimit Memory limit in bytes. UNLIMITED or 0 switch the limit off.
+     * @param memoryLimit Memory limit in bytes. Only UNLIMITED switches the limit off, 0 is a limit of 0 bytes
+     *                    which allows only empty arrays.
      *
      * @throws IllegalArgumentException If the memory limit is negative.
      */
@@ -83,6 +93,7 @@ public final class ReadLimits
 
         memoryLimitMin = memoryLimit;
         memoryLimitFactor = 0;
+        isFixed = true;
     }
 
     /**
@@ -94,13 +105,14 @@ public final class ReadLimits
      */
     public long getMemoryLimit(long bufferByteSize)
     {
-        return calcMemoryLimit(memoryLimitMin, memoryLimitFactor, bufferByteSize);
+        return isFixed ? memoryLimitMin : calcMemoryLimit(memoryLimitMin, memoryLimitFactor, bufferByteSize);
     }
 
     /**
      * Sets the maximum nesting depth of recursive types.
      *
-     * @param maxDepth Maximum number of nesting levels. UNLIMITED or 0 switch the limit off.
+     * @param maxDepth Maximum number of nesting levels. Only UNLIMITED switches the limit off, 0 is a limit of
+     *                 0 levels which allows no recursive field to be read.
      *
      * @throws IllegalArgumentException If the maximum depth is negative.
      */
@@ -119,7 +131,7 @@ public final class ReadLimits
      */
     public long getMaxDepth()
     {
-        return (maxDepth == 0) ? UNLIMITED : maxDepth;
+        return maxDepth;
     }
 
     /**
@@ -184,5 +196,6 @@ public final class ReadLimits
 
     private long memoryLimitMin;
     private long memoryLimitFactor;
+    private boolean isFixed = false;
     private long maxDepth;
 }

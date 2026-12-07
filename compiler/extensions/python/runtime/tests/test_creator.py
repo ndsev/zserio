@@ -6,6 +6,7 @@ from test_object.api import CreatorEnum, CreatorBitmask, CreatorObject, CreatorR
 from zserio.exception import PythonRuntimeException
 from zserio.creator import ZserioTreeCreator
 from zserio.bitbuffer import BitBuffer
+from zserio import readlimits
 from zserio.readlimits import ReadLimits
 
 
@@ -145,7 +146,7 @@ class ZserioTreeCreatorTest(unittest.TestCase):
         try:
             creator = ZserioTreeCreator(CreatorRecursive.type_info())
             creator.begin_root()
-            _create_recursive_levels(creator, ReadLimits.DEFAULT_MAX_DEPTH)
+            _create_recursive_levels(creator, readlimits.DEFAULT_MAX_DEPTH)
             self.assertTrue(isinstance(creator.end_root(), CreatorRecursive))
         finally:
             sys.setrecursionlimit(old_recursion_limit)
@@ -155,8 +156,22 @@ class ZserioTreeCreatorTest(unittest.TestCase):
         read_limits.set_max_depth(ReadLimits.UNLIMITED)
         creator = ZserioTreeCreator(CreatorRecursive.type_info(), read_limits=read_limits)
         creator.begin_root()
-        _create_recursive_levels(creator, ReadLimits.DEFAULT_MAX_DEPTH + 1)
+        _create_recursive_levels(creator, readlimits.DEFAULT_MAX_DEPTH + 1)
         self.assertTrue(isinstance(creator.end_root(), CreatorRecursive))
+
+    def test_recursive_object_zero_max_depth(self):
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(0)
+        creator = ZserioTreeCreator(CreatorRecursive.type_info(), read_limits=read_limits)
+        creator.begin_root()
+        creator.set_value("value", 13)
+        with self.assertRaises(PythonRuntimeException):
+            creator.begin_compound("nested")
+        with self.assertRaises(PythonRuntimeException):
+            creator.begin_array("children")
+        obj = creator.end_root()
+        self.assertTrue(isinstance(obj, CreatorRecursive))
+        self.assertEqual(13, obj.value)
 
     def test_recursive_object_max_depth(self):
         read_limits = ReadLimits()

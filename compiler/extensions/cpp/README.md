@@ -420,8 +420,8 @@ a `zserio::CppRuntimeException` during parsing of binary data:
 | `BitStreamReader.cpp` | `readBytes()` | "BitStreamReader: Byte array size exceeds available buffer!" | Throws when the stored byte array size is greater than remaining bits in the stream. |
 | `BitStreamReader.cpp` | `readBitBiffer()` | "BitStreamReader: Bit buffer size exceeds available buffer!" | Throws when the stored bit buffer size is greater than remaining bits in the stream. |
 | `BitStreamReader.cpp` | `readString()` | "BitStreamReader: String size exceeds available buffer!" | Throws when the stored string size is greater than remaining bits in the stream. |
-| `BitStreamReader.cpp` | `chargeArrayMemory()` | "BitStreamReader: Memory limit exceeded while reading an array!" | Throws when reading an array would create more memory than the memory limit of the reader allows. See [Read Limits](#read-limits). |
-| `BitStreamReader.cpp` | `enterRecursiveRead()` | "BitStreamReader: Depth limit exceeded while reading a recursive type!" | Throws when data of a recursive type are nested deeper than the maximum depth of the reader allows. See [Read Limits](#read-limits). |
+| `BitStreamReader.h` | `chargeArrayMemory()` | "BitStreamReader: Memory limit exceeded while reading an array!" | Throws when reading an array would create more memory than the memory limit of the reader allows. See [Read Limits](#read-limits). |
+| `BitStreamReader.h` | `enterRecursiveRead()` | "BitStreamReader: Depth limit exceeded while reading a recursive type!" | Throws when data of a recursive type are nested deeper than the maximum depth of the reader allows. See [Read Limits](#read-limits). |
 | `CheckedDivision.cpp` | `throwDivisionByZero()` | "Division by zero in an expression!" | Throws when an expression of the schema divides by a value which is zero. See [Division in Expressions](#division-in-expressions). |
 | `CheckedDivision.cpp` | `throwModuloByZero()` | "Modulo by zero in an expression!" | Throws when an expression of the schema takes the modulo by a value which is zero. See [Division in Expressions](#division-in-expressions). |
 | `CheckedDivision.cpp` | `throwDivisionOverflow()` | "Overflow of a signed division in an expression!" | Throws when an expression of the schema divides the most negative value of a signed type by minus one. See [Division in Expressions](#division-in-expressions). |
@@ -442,6 +442,9 @@ invalid values. It does so by checking initial array allocations against maximum
 [`zserio::BitStreamReader`](https://zserio.org/doc/runtime/latest/cpp/classzserio_1_1BitStreamReader.html)
 constructor or passed directly to the
 [`zserio::deserialize()`](https://zserio.org/doc/runtime/latest/cpp/SerializeUtil_8h.html) methods.
+
+In addition, each reader limits how much memory reading arrays can create, see
+[Read Limits](#read-limits).
 
 Please note that even with this check, Zserio cannot always guarantee data validity if the incoming stream is
 corrupted. We recommend using checksums at the application level to defend against such corruption.
@@ -477,17 +480,35 @@ constructors after `zserio::ArrayPreallocation` and by the
 ```cpp
 zserio::ReadLimits readLimits;
 readLimits.setMemoryLimit(256 * 1024 * 1024); // fixed limit in bytes
-// readLimits.setMemoryLimit(zserio::ReadLimits::UNLIMITED); // switches the limit off
+// readLimits.setMemoryLimit(zserio::ReadLimits::UNLIMITED); // only UNLIMITED switches the limit off
 readLimits.setMaxDepth(1024); // maximum nesting depth of recursive types
-// readLimits.setMaxDepth(zserio::ReadLimits::UNLIMITED); // switches the limit off
+// readLimits.setMaxDepth(zserio::ReadLimits::UNLIMITED); // only UNLIMITED switches the limit off
 
 zserio::BitStreamReader reader(buffer, zserio::ArrayPreallocation(), readLimits);
 auto object = zserio::deserialize<SomeZserioObject>(bitBuffer, readLimits);
 ```
 
-The defaults can be set for a whole build by the following definitions. They must be the same in all
-translation units of the build, the zserio runtime library included, because readers which the generated
-code creates itself (SQLite tables, services and pubsub) use them as well:
+The default memory limit grows with the size of the input, and the size of the input is chosen by the sender: a
+sender of a 1 MiB message can still make a reader create about 1 GiB. A service which accepts large messages
+from peers it does not fully trust should therefore set a fixed limit which fits its own data.
+
+The limit belongs to one reader, and every reader starts with the whole limit. Each row of a SQLite table and
+each message of a service or pubsub is read by its own reader, so each of them gets the limit again, and the
+memory of all rows or messages which an application keeps adds up. The generated code creates these readers
+itself with the default limits; to lower what they may create, set lower defaults by the definitions below
+when the runtime library is built. An application which knows its data should set a fixed limit for its own
+reads, for example derived from the size of the buffer it reads:
+
+```cpp
+// memoryPerInputByte: the most memory per byte of input which the application's own data need
+zserio::ReadLimits readLimits;
+readLimits.setMemoryLimit(memoryPerInputByte * static_cast<uint64_t>(bitBuffer.getByteSize()));
+auto object = zserio::deserialize<SomeZserioObject>(bitBuffer, readLimits);
+```
+
+The defaults are compiled into the zserio runtime library. They can be set by the following definitions when
+the runtime library is built; other translation units do not need them and are not affected by them. The
+defaults apply to readers which the generated code creates itself (SQLite tables, services and pubsub) as well:
 
 | Definition | Default | Meaning |
 | ---------- | ------- | ------- |
@@ -496,11 +517,16 @@ code creates itself (SQLite tables, services and pubsub) use them as well:
 | `ZSERIO_READ_MAX_DEPTH` | `256` | Maximum nesting depth of recursive types |
 
 A value of 0 removes its part of the memory limit; when both memory values are 0, the memory limit is switched
-off. A maximum depth of 0 switches the depth limit off.
+off. This differs from `setMemoryLimit()`, where 0 is a limit of 0 bytes and only
+`zserio::ReadLimits::UNLIMITED` switches the limit off. In the same way, `ZSERIO_READ_MAX_DEPTH` set to 0
+switches the depth limit off, while `setMaxDepth()` takes 0 as a limit of 0 levels which allows no recursive
+field to be read.
 
-Please note that the charged amount is an estimate. While an array grows, its old and its new memory exist
-at the same time, so the memory really used can be two to three times the charged amount. One reader charges
-every array it reads, also when the same data are read again after the bit position was set back.
+Please note that the limit bounds how far reading can grow; it is not a budget of the memory really used. The
+charged amount is an estimate: only the size of an element itself (`sizeof`) is charged, so elements which own
+heap memory, such as choices and unions, use more than they are charged, by a factor which depends on the
+schema. While an array grows, its old and its new memory also exist at the same time. One reader charges every
+array it reads, also when the same data are read again after the bit position was set back.
 
 The JSON reader applies the same maximum depth when it creates the value of a recursive field;
 [`zserio::JsonReader`](https://zserio.org/doc/runtime/latest/cpp/classzserio_1_1BasicJsonReader.html) accepts

@@ -1,6 +1,10 @@
 import os
 import unittest
 
+from test_object.api import CreatorRecursive
+
+import zserio
+from zserio import readlimits
 from zserio.bitreader import BitStreamReader
 from zserio.readlimits import ReadLimits, ReadDepthGuard, calc_memory_limit, read_default
 from zserio.exception import PythonRuntimeException
@@ -9,15 +13,15 @@ from zserio.exception import PythonRuntimeException
 class ReadLimitsTest(unittest.TestCase):
 
     def test_default_values(self):
-        self.assertEqual(64 * 1024 * 1024, ReadLimits.BUILTIN_MEMORY_LIMIT_MIN)
-        self.assertEqual(1024, ReadLimits.BUILTIN_MEMORY_LIMIT_FACTOR)
-        self.assertEqual(256, ReadLimits.BUILTIN_MAX_DEPTH)
+        self.assertEqual(64 * 1024 * 1024, readlimits.BUILTIN_MEMORY_LIMIT_MIN)
+        self.assertEqual(1024, readlimits.BUILTIN_MEMORY_LIMIT_FACTOR)
+        self.assertEqual(256, readlimits.BUILTIN_MAX_DEPTH)
         self.assertEqual(2**64 - 1, ReadLimits.UNLIMITED)
 
         # the tests run without the environment variables
-        self.assertEqual(ReadLimits.BUILTIN_MEMORY_LIMIT_MIN, ReadLimits.DEFAULT_MEMORY_LIMIT_MIN)
-        self.assertEqual(ReadLimits.BUILTIN_MEMORY_LIMIT_FACTOR, ReadLimits.DEFAULT_MEMORY_LIMIT_FACTOR)
-        self.assertEqual(ReadLimits.BUILTIN_MAX_DEPTH, ReadLimits.DEFAULT_MAX_DEPTH)
+        self.assertEqual(readlimits.BUILTIN_MEMORY_LIMIT_MIN, readlimits.DEFAULT_MEMORY_LIMIT_MIN)
+        self.assertEqual(readlimits.BUILTIN_MEMORY_LIMIT_FACTOR, readlimits.DEFAULT_MEMORY_LIMIT_FACTOR)
+        self.assertEqual(readlimits.BUILTIN_MAX_DEPTH, readlimits.DEFAULT_MAX_DEPTH)
 
     def test_read_default(self):
         env_name = "ZSERIO_TEST_READ_LIMITS_ENV"
@@ -44,8 +48,8 @@ class ReadLimitsTest(unittest.TestCase):
 
     def test_default_memory_limit(self):
         read_limits = ReadLimits()
-        min_limit = ReadLimits.DEFAULT_MEMORY_LIMIT_MIN
-        factor = ReadLimits.DEFAULT_MEMORY_LIMIT_FACTOR
+        min_limit = readlimits.DEFAULT_MEMORY_LIMIT_MIN
+        factor = readlimits.DEFAULT_MEMORY_LIMIT_FACTOR
 
         self.assertEqual(min_limit, read_limits.get_memory_limit(0))
         self.assertEqual(min_limit, read_limits.get_memory_limit(1))
@@ -63,9 +67,10 @@ class ReadLimitsTest(unittest.TestCase):
         self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_memory_limit(0))
         self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_memory_limit(1024 * 1024))
 
+        # only UNLIMITED switches a set limit off, 0 is a limit of 0 bytes
         read_limits.set_memory_limit(0)
-        self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_memory_limit(0))
-        self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_memory_limit(1024 * 1024))
+        self.assertEqual(0, read_limits.get_memory_limit(0))
+        self.assertEqual(0, read_limits.get_memory_limit(1024 * 1024))
 
         with self.assertRaises(PythonRuntimeException):
             read_limits.set_memory_limit(-1)
@@ -96,7 +101,7 @@ class ReadLimitsTest(unittest.TestCase):
 
     def test_default_max_depth(self):
         read_limits = ReadLimits()
-        self.assertEqual(ReadLimits.DEFAULT_MAX_DEPTH, read_limits.get_max_depth())
+        self.assertEqual(readlimits.DEFAULT_MAX_DEPTH, read_limits.get_max_depth())
 
     def test_set_max_depth(self):
         read_limits = ReadLimits()
@@ -106,8 +111,9 @@ class ReadLimitsTest(unittest.TestCase):
         read_limits.set_max_depth(ReadLimits.UNLIMITED)
         self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_max_depth())
 
+        # only UNLIMITED switches the limit off, 0 is a limit
         read_limits.set_max_depth(0)
-        self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_max_depth())
+        self.assertEqual(0, read_limits.get_max_depth())
 
         with self.assertRaises(PythonRuntimeException):
             read_limits.set_max_depth(-1)
@@ -142,7 +148,7 @@ class ReadLimitsTest(unittest.TestCase):
 
     def test_read_depth_guard_recursion_error(self):
         read_limits = ReadLimits()
-        read_limits.set_max_depth(0)
+        read_limits.set_max_depth(ReadLimits.UNLIMITED)
         reader = BitStreamReader(bytes(16), read_limits=read_limits)
 
         # only the outermost level replaces RecursionError, the inner levels let it pass
@@ -160,3 +166,37 @@ class ReadLimitsTest(unittest.TestCase):
         )
         self.assertIsInstance(context.exception.__cause__, RecursionError)
         self.assertEqual(0, reader.depth)
+
+    def test_read_depth_guard_without_depth_methods(self):
+        # a reader which only imitates BitStreamReader and has no depth methods is not counted
+        class ImitatingReader:
+            def __init__(self):
+                self.bitposition = 0
+
+        reader = ImitatingReader()
+        with ReadDepthGuard(reader):
+            with ReadDepthGuard(reader):
+                pass
+
+        with self.assertRaises(RecursionError):
+            with ReadDepthGuard(reader):
+                raise RecursionError("maximum recursion depth exceeded")
+
+    def test_read_recursive_type_without_depth_methods(self):
+        recursive = CreatorRecursive(1, CreatorRecursive(2, None, []), [])
+        bitbuffer = zserio.serialize(recursive)
+
+        # a reader which only imitates BitStreamReader and has no depth methods still reads recursive types
+        class ImitatingReader:
+            def __init__(self, reader):
+                self._reader = reader
+
+            def __getattr__(self, name):
+                if name in ("enter_recursive_read", "leave_recursive_read", "depth", "max_depth"):
+                    raise AttributeError(name)
+                return getattr(self._reader, name)
+
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(0)
+        reader = ImitatingReader(BitStreamReader.from_bitbuffer(bitbuffer, read_limits=read_limits))
+        self.assertEqual(recursive, CreatorRecursive.from_reader(reader))

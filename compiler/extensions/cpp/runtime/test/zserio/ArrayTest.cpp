@@ -191,6 +191,39 @@ public:
     }
 };
 
+// hand-written element which holds a packed array, to test arrays nested in arrays
+class NestedArrayElement
+{
+public:
+    using InnerArray = Array<std::vector<uint16_t>, StdIntArrayTraits<uint16_t>, ArrayType::AUTO>;
+    using allocator_type = std::allocator<uint8_t>;
+
+    explicit NestedArrayElement(BitStreamReader& in, const allocator_type& = allocator_type())
+    {
+        m_inner.readPacked(in);
+    }
+
+    const std::vector<uint16_t>& getRawInner() const
+    {
+        return m_inner.getRawArray();
+    }
+
+private:
+    InnerArray m_inner;
+};
+
+class NestedArrayElementFactory
+{
+public:
+    using OwnerType = ArrayTestOwner;
+    using allocator_type = std::allocator<uint8_t>;
+
+    static void create(OwnerType&, std::vector<NestedArrayElement>& array, BitStreamReader& in, size_t)
+    {
+        array.emplace_back(in, array.get_allocator());
+    }
+};
+
 struct ArrayParamObjectOwner
 {
     ArrayObject arrayObject;
@@ -1856,6 +1889,174 @@ TEST_F(ArrayTest, arrayMemoryLimitSharedWithPackedArray)
     reader.setBitPosition(0);
     ArrayT readArray3;
     ASSERT_THROW(readArray3.read(reader), CppRuntimeException);
+}
+
+TEST_F(ArrayTest, arrayZeroMemoryLimit)
+{
+    using ArrayT = Array<std::vector<uint32_t>, StdIntArrayTraits<uint32_t>, ArrayType::AUTO>;
+    ReadLimits readLimits;
+    readLimits.setMemoryLimit(0);
+
+    // an empty array needs no memory
+    {
+        std::array<uint8_t, 8> byteBuffer = {};
+        BitStreamWriter writer(byteBuffer.data(), byteBuffer.size());
+        ArrayT(std::vector<uint32_t>{}).write(writer);
+        BitStreamReader reader(
+                byteBuffer.data(), writer.getBitPosition(), BitsTag(), ArrayPreallocation(), readLimits);
+        ArrayT readArray;
+        readArray.read(reader);
+        ASSERT_TRUE(readArray.getRawArray().empty());
+        ASSERT_EQ(0, reader.getMemoryUsed());
+    }
+
+    // a non-empty array is refused
+    {
+        std::array<uint8_t, 8> byteBuffer = {};
+        BitStreamWriter writer(byteBuffer.data(), byteBuffer.size());
+        ArrayT(std::vector<uint32_t>{1}).write(writer);
+        BitStreamReader reader(
+                byteBuffer.data(), writer.getBitPosition(), BitsTag(), ArrayPreallocation(), readLimits);
+        ArrayT readArray;
+        ASSERT_THROW(readArray.read(reader), CppRuntimeException);
+    }
+}
+
+TEST_F(ArrayTest, arrayLengthBeyondBufferAndMemoryLimit)
+{
+    // the length is passed by the caller and exceeds both the buffer and the memory limit
+    const size_t readLength = 1000;
+
+    // elements of a constant bit size: the check against the buffer comes first
+    {
+        using ArrayT = Array<std::vector<uint32_t>, StdIntArrayTraits<uint32_t>, ArrayType::NORMAL>;
+        std::array<uint8_t, 64> byteBuffer = {};
+        BitStreamWriter writer(byteBuffer.data(), byteBuffer.size());
+        ArrayT(std::vector<uint32_t>{1, 2, 3}).write(writer);
+        ReadLimits readLimits;
+        readLimits.setMemoryLimit(readLength * sizeof(uint32_t) - 1);
+        BitStreamReader reader(
+                byteBuffer.data(), writer.getBitPosition(), BitsTag(), ArrayPreallocation(), readLimits);
+        ArrayT readArray;
+        try
+        {
+            readArray.read(reader, readLength);
+            FAIL() << "Expected CppRuntimeException!";
+        }
+        catch (const CppRuntimeException& exception)
+        {
+            ASSERT_STREQ("Array: Array size exceeds available buffer!", exception.what());
+        }
+        ASSERT_EQ(0, reader.getMemoryUsed());
+    }
+
+    // elements of a variable bit size: only the memory limit can refuse the length before reading
+    {
+        using ArrayT =
+                Array<std::vector<ArrayObject>, ObjectArrayTraits<ArrayObject, ArrayObjectElementFactory>,
+                        ArrayType::NORMAL, ArrayObjectArrayExpressions>;
+        ArrayTestOwner owner;
+        std::array<uint8_t, 64> byteBuffer = {};
+        BitStreamWriter writer(byteBuffer.data(), byteBuffer.size());
+        ArrayT(std::vector<ArrayObject>{ArrayObject(0xAB), ArrayObject(0xCD), ArrayObject(0xEF)})
+                .write(owner, writer);
+        ReadLimits readLimits;
+        readLimits.setMemoryLimit(readLength * sizeof(ArrayObject) - 1);
+        BitStreamReader reader(
+                byteBuffer.data(), writer.getBitPosition(), BitsTag(), ArrayPreallocation(), readLimits);
+        ArrayT readArray;
+        try
+        {
+            readArray.read(owner, reader, readLength);
+            FAIL() << "Expected CppRuntimeException!";
+        }
+        catch (const CppRuntimeException& exception)
+        {
+            ASSERT_STREQ("BitStreamReader: Memory limit exceeded while reading an array!", exception.what());
+        }
+        ASSERT_TRUE(readArray.getRawArray().empty());
+    }
+}
+
+TEST_F(ArrayTest, packedArrayZeroMemoryLimit)
+{
+    using ArrayT = Array<std::vector<uint32_t>, StdIntArrayTraits<uint32_t>, ArrayType::AUTO>;
+    ReadLimits readLimits;
+    readLimits.setMemoryLimit(0);
+
+    // an empty array needs no memory
+    {
+        std::array<uint8_t, 8> byteBuffer = {};
+        BitStreamWriter writer(byteBuffer.data(), byteBuffer.size());
+        ArrayT(std::vector<uint32_t>{}).writePacked(writer);
+        BitStreamReader reader(
+                byteBuffer.data(), writer.getBitPosition(), BitsTag(), ArrayPreallocation(), readLimits);
+        ArrayT readArray;
+        readArray.readPacked(reader);
+        ASSERT_TRUE(readArray.getRawArray().empty());
+        ASSERT_EQ(0, reader.getMemoryUsed());
+    }
+
+    // a non-empty array is refused
+    {
+        std::array<uint8_t, 8> byteBuffer = {};
+        BitStreamWriter writer(byteBuffer.data(), byteBuffer.size());
+        ArrayT(std::vector<uint32_t>{1}).writePacked(writer);
+        BitStreamReader reader(
+                byteBuffer.data(), writer.getBitPosition(), BitsTag(), ArrayPreallocation(), readLimits);
+        ArrayT readArray;
+        ASSERT_THROW(readArray.readPacked(reader), CppRuntimeException);
+    }
+}
+
+TEST_F(ArrayTest, packedArraysNestedInArrayMemoryLimit)
+{
+    using OuterArrayT = Array<std::vector<NestedArrayElement>,
+            ObjectArrayTraits<NestedArrayElement, NestedArrayElementFactory>, ArrayType::AUTO,
+            ArrayObjectArrayExpressions>;
+    using InnerArrayT = NestedArrayElement::InnerArray;
+    const std::vector<uint16_t> rawInner1 = {1, 2, 3, 4};
+    const std::vector<uint16_t> rawInner2 = {10, 20, 30, 40, 50, 60};
+    const uint64_t innerMemory = (rawInner1.size() + rawInner2.size()) * sizeof(uint16_t);
+
+    std::array<uint8_t, 64> byteBuffer = {};
+    BitStreamWriter writer(byteBuffer.data(), byteBuffer.size());
+    writer.writeVarSize(2);
+    InnerArrayT(rawInner1).writePacked(writer);
+    InnerArrayT(rawInner2).writePacked(writer);
+    const size_t bitSize = writer.getBitPosition();
+
+    ArrayTestOwner owner;
+    ReadLimits readLimits;
+
+    // the outer array and the inner packed arrays are charged in the one reader
+    const uint64_t neededMemory = 2 * sizeof(NestedArrayElement) + innerMemory;
+    readLimits.setMemoryLimit(neededMemory);
+    {
+        BitStreamReader reader(byteBuffer.data(), bitSize, BitsTag(), ArrayPreallocation(), readLimits);
+        OuterArrayT outerArray;
+        outerArray.read(owner, reader);
+        ASSERT_EQ(2, outerArray.getRawArray().size());
+        ASSERT_EQ(rawInner1, outerArray.getRawArray()[0].getRawInner());
+        ASSERT_EQ(rawInner2, outerArray.getRawArray()[1].getRawInner());
+        ASSERT_EQ(neededMemory, reader.getMemoryUsed());
+    }
+
+    // a limit one byte below all charges together is refused
+    readLimits.setMemoryLimit(neededMemory - 1);
+    {
+        BitStreamReader reader(byteBuffer.data(), bitSize, BitsTag(), ArrayPreallocation(), readLimits);
+        OuterArrayT outerArray;
+        ASSERT_THROW(outerArray.read(owner, reader), CppRuntimeException);
+    }
+
+    // a limit below the inner charges together is refused
+    readLimits.setMemoryLimit(innerMemory - 1);
+    {
+        BitStreamReader reader(byteBuffer.data(), bitSize, BitsTag(), ArrayPreallocation(), readLimits);
+        OuterArrayT outerArray;
+        ASSERT_THROW(outerArray.read(owner, reader), CppRuntimeException);
+    }
 }
 
 TEST_F(ArrayTest, createOptionalArray)

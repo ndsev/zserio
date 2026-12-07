@@ -275,10 +275,29 @@ functions:
 ```python
 read_limits = zserio.ReadLimits()
 read_limits.set_memory_limit(256 * 1024 * 1024)  # fixed limit in bytes
-# read_limits.set_memory_limit(zserio.ReadLimits.UNLIMITED)  # switches the limit off
+# read_limits.set_memory_limit(zserio.ReadLimits.UNLIMITED)  # only UNLIMITED switches the limit off
 read_limits.set_max_depth(1024)  # maximum nesting depth of recursive types
-# read_limits.set_max_depth(zserio.ReadLimits.UNLIMITED)  # switches the limit off
+# read_limits.set_max_depth(zserio.ReadLimits.UNLIMITED)  # only UNLIMITED switches the limit off
 
+obj = zserio.deserialize(SomeZserioObject, bitbuffer, read_limits=read_limits)
+```
+
+The default grows with the size of the input, and the size of the input is chosen by the sender: a sender of
+a 1 MiB message can still make a reader charge about 1 GiB, and the Python objects created for that charge
+take more memory than is charged. A service which accepts large messages from peers it does not fully trust
+should therefore set a fixed limit which fits its own data.
+
+The limit belongs to one reader, and every reader starts with the whole limit. Each row of a SQLite table and
+each message of a service or pubsub is read by its own reader, so each of them gets the limit again, and the
+memory of all rows or messages which an application keeps adds up. The generated code creates these readers
+itself with the default limits; to lower what they may create, set lower defaults by the environment
+variables below. An application which knows its data should set a fixed limit for its own reads, for example
+derived from the size of the buffer it reads:
+
+```python
+# memory_per_input_byte: the most memory per byte of input which the application's own data need
+read_limits = zserio.ReadLimits()
+read_limits.set_memory_limit(memory_per_input_byte * len(bitbuffer.buffer))
 obj = zserio.deserialize(SomeZserioObject, bitbuffer, read_limits=read_limits)
 ```
 
@@ -293,10 +312,23 @@ services and pubsub) as well:
 | `ZSERIO_READ_MAX_DEPTH` | `256` | Maximum nesting depth of recursive types |
 
 A value of 0 removes its part of the memory limit; when both memory values are 0, the memory limit is switched
-off. A maximum depth of 0 switches the depth limit off. A value which is not a non-negative integer is ignored.
+off. This differs from `set_memory_limit()`, where 0 is a limit of 0 bytes and only
+`zserio.ReadLimits.UNLIMITED` switches the limit off. In the same way, `ZSERIO_READ_MAX_DEPTH` set to 0 switches
+the depth limit off, while `set_max_depth()` takes 0 as a limit of 0 levels which allows no recursive field to
+be read. A value which is not a non-negative integer is ignored. The defaults read from the environment are the
+constants `zserio.readlimits.DEFAULT_MEMORY_LIMIT_MIN`, `zserio.readlimits.DEFAULT_MEMORY_LIMIT_FACTOR` and
+`zserio.readlimits.DEFAULT_MAX_DEPTH`.
 
-Please note that the charged amount is an estimate, the memory really used can be higher. One reader charges
+Please note that the limit bounds how far reading can grow; it is not a budget of the memory really used. For
+elements which are objects, the 24 bytes per element are a floor, not a bound: a real Python object, its
+attributes and the objects it holds take more, by a factor which depends on the schema. For booleans and small
+integers, which Python shares between all their uses, an element takes less than 24 bytes. One reader charges
 every array it reads, also when the same data are read again after the bit position was set back.
+
+A reader which only imitates `zserio.BitStreamReader` and has no `charge_array_memory()` method still reads,
+but the arrays it reads are not charged, so it is not protected by any memory limit. In the same way, a reader
+without `enter_recursive_read()` and `leave_recursive_read()` still reads recursive types, but its levels are
+not counted, so it is not protected by any depth limit.
 
 The JSON reader applies the same maximum depth when it creates the value of a recursive field;
 `zserio.json.JsonReader` and `zserio.ZserioTreeCreator` accept `zserio.ReadLimits` as the keyword argument
