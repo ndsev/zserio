@@ -570,6 +570,25 @@ class ArrayTest(unittest.TestCase):
         self.assertEqual(array, read_array)
         self.assertEqual(needed_memory, reader.memory_used)
 
+    def test_packed_array_zero_memory_limit(self):
+        array_traits = BitFieldArrayTraits(32)
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(0)
+
+        # an empty array needs no memory
+        writer = BitStreamWriter()
+        Array(array_traits, [], is_auto=True).write_packed(writer)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        self.assertEqual(0, len(Array.from_reader_packed(array_traits, reader, is_auto=True)))
+        self.assertEqual(0, reader.memory_used)
+
+        # a non-empty array is refused
+        writer = BitStreamWriter()
+        Array(array_traits, [1], is_auto=True).write_packed(writer)
+        reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
+        with self.assertRaises(PythonRuntimeException):
+            Array.from_reader_packed(array_traits, reader, is_auto=True)
+
     def test_packed_array_memory_limit_shared_by_arrays(self):
         array_traits = BitFieldArrayTraits(16)
         array_values = [10, 11, 12, 13, 14]

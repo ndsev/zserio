@@ -326,3 +326,18 @@ class BitStreamReaderTest(unittest.TestCase):
 
         reader.charge_array_memory(2**31 - 1, 2**32)
         self.assertEqual((2**31 - 1) * 2**32, reader.memory_used)
+
+    def test_factories_with_older_subclass(self):
+        class OlderReader(BitStreamReader):
+            # constructor as written before the read limits existed
+            def __init__(self, buffer, bitsize=None):
+                super().__init__(buffer, bitsize)
+
+        reader = OlderReader.from_bitbuffer(BitBuffer(bytes([0xAE, 0xEA, 0x80]), 17))
+        self.assertEqual(0xAEE, reader.read_bits(12))
+
+        filename = "BitStreamReaderOlderSubclassTest.bin"
+        with open(filename, "wb") as file:
+            file.write(bytes([0xAE, 0xEA, 0x80]))
+        reader = OlderReader.from_file(filename)
+        self.assertEqual(0xAEEA80, reader.read_bits(24))
