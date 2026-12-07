@@ -17,7 +17,7 @@ from zserio.exception import PythonRuntimeException
 ARRAY_ELEMENT_SIZE: typing.Final[int] = 24
 """
 Size of one array element in memory in bytes, as charged against the memory limit of a reader: a reference
-in the list and a minimal object.
+in the list and a minimal object. It is a floor of what an element really uses, not a bound.
 """
 
 _UNLIMITED: typing.Final[int] = (1 << 64) - 1
@@ -92,10 +92,13 @@ class ReadLimits:
     """
     Limits which bound the memory a single reader can create while reading data.
 
-    Each array read charges its number of elements multiplied by the size of one element in memory
+    Each packed array read charges its number of elements multiplied by the size of one element in memory
     (:obj:`ARRAY_ELEMENT_SIZE`) against the memory limit, once, before its first element is created. A read
-    which would exceed the limit raises PythonRuntimeException. The charged amount is an estimate: the memory
-    really used can be higher.
+    which would exceed the limit raises PythonRuntimeException.
+
+    The limit bounds how far reading can grow; it is not a budget of the memory really used. The 24 bytes per
+    element are a floor, not a bound: a real Python object, its attributes and the objects it holds take more,
+    by a factor which depends on the schema.
 
     The amount charged only grows within one reader. Reading the same data again after the bit position was
     set back charges it again.
