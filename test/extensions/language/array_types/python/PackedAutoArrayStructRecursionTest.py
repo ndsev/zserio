@@ -73,7 +73,7 @@ class PackedAutoArrayStructRecursionTest(ArrayTypes.TestCase):
         )
 
     def testReadDefaultMaxDepth(self):
-        obj = self._createChain(zserio.ReadLimits.DEFAULT_MAX_DEPTH - 1)
+        obj = self._createChain(zserio.readlimits.DEFAULT_MAX_DEPTH - 1)
         with raisedRecursionLimit():
             bitBuffer = zserio.serialize(obj)
             self.assertEqual(obj, zserio.deserialize(self.api.PackedAutoArrayRecursion, bitBuffer))

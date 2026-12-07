@@ -625,7 +625,7 @@ TEST(JsonReaderTest, readRecursiveObjectUnlimited)
     const size_t numLevels = static_cast<size_t>(ReadLimits::DEFAULT_MAX_DEPTH);
     std::stringstream str(makeRecursiveJson(numLevels));
     ReadLimits readLimits;
-    readLimits.setMaxDepth(0);
+    readLimits.setMaxDepth(ReadLimits::UNLIMITED);
     JsonReader jsonReader(str, std::allocator<uint8_t>(), readLimits);
 
     auto reflectable = jsonReader.read(CreatorRecursive::typeInfo());

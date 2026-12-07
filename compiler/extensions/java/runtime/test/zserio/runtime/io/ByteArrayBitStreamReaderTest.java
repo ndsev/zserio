@@ -965,10 +965,23 @@ public class ByteArrayBitStreamReaderTest
             assertEquals(10, reader.getMaxDepth());
         }
 
-        readLimits.setMaxDepth(0);
+        readLimits.setMaxDepth(ReadLimits.UNLIMITED);
         try (final BitStreamReader reader = new ByteArrayBitStreamReader(data, 16, readLimits))
         {
             assertEquals(ReadLimits.UNLIMITED, reader.getMaxDepth());
+        }
+    }
+
+    @Test
+    public void recursiveReadZeroMaxDepth() throws IOException
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(0);
+        try (final BitStreamReader reader = new ByteArrayBitStreamReader(new byte[16], 16, readLimits))
+        {
+            assertEquals(0, reader.getMaxDepth());
+            assertThrows(IOException.class, () -> reader.enterRecursiveRead());
+            assertEquals(0, reader.getDepth());
         }
     }
 
