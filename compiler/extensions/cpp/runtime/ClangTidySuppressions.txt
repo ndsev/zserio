@@ -28,6 +28,10 @@ cppcoreguidelines-macro-usage:src/zserio/CppRuntimeVersion.h:8
 cppcoreguidelines-macro-usage:src/zserio/ReadLimits.cpp:7
 cppcoreguidelines-macro-usage:src/zserio/ReadLimits.cpp:11
 
+# The test sets the same defines outside of the runtime library to show that they do not change the defaults.
+cppcoreguidelines-macro-usage:test/zserio/ReadLimitsDefinitionsTest.cpp:3
+cppcoreguidelines-macro-usage:test/zserio/ReadLimitsDefinitionsTest.cpp:4
+
 # This is necessary for implementation of low level implementation of AnyHolder to mimic standard C++17 'any'
 # abstraction.
 cppcoreguidelines-pro-type-union-access:src/zserio/AnyHolder.h
