@@ -84,6 +84,9 @@ inline uint64_t calcReadMemoryLimit(uint64_t memoryLimitMin, uint64_t memoryLimi
  * array, which counts also when it is empty. A read which would exceed the maximum depth throws
  * CppRuntimeException. By default, the maximum depth is 256 levels. The JSON reader applies the same limit when
  * it creates the value of a recursive field.
+ *
+ * Only UNLIMITED switches a set maximum depth off, a maximum depth of 0 levels allows no recursive field to be
+ * read.
  */
 class ReadLimits
 {
@@ -140,7 +143,8 @@ public:
     /**
      * Sets the maximum nesting depth of recursive types.
      *
-     * \param maxDepth Maximum number of nesting levels. UNLIMITED or 0 switch the limit off.
+     * \param maxDepth Maximum number of nesting levels. Only UNLIMITED switches the limit off, 0 is a limit of
+     *                 0 levels which allows no recursive field to be read.
      */
     void setMaxDepth(uint64_t maxDepth)
     {
@@ -154,14 +158,15 @@ public:
      */
     uint64_t getMaxDepth() const
     {
-        return (m_maxDepth == 0) ? UNLIMITED : m_maxDepth;
+        return m_maxDepth;
     }
 
 private:
     uint64_t m_memoryLimitMin = DEFAULT_MEMORY_LIMIT_MIN;
     uint64_t m_memoryLimitFactor = DEFAULT_MEMORY_LIMIT_FACTOR;
     bool m_isFixed = false;
-    uint64_t m_maxDepth = DEFAULT_MAX_DEPTH;
+    // the build definition switches the limit off by 0
+    uint64_t m_maxDepth = (DEFAULT_MAX_DEPTH == 0) ? UNLIMITED : DEFAULT_MAX_DEPTH;
 };
 
 } // namespace zserio

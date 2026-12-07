@@ -317,9 +317,20 @@ TEST_F(BitStreamReaderTest, constructorsWithMaxDepth)
         ASSERT_EQ(10, reader.getMaxDepth());
     }
 
-    readLimits.setMaxDepth(0);
+    readLimits.setMaxDepth(ReadLimits::UNLIMITED);
     BitStreamReader reader(data.data(), data.size(), ArrayPreallocation(), readLimits);
     ASSERT_EQ(ReadLimits::UNLIMITED, reader.getMaxDepth());
+}
+
+TEST_F(BitStreamReaderTest, recursiveReadZeroMaxDepth)
+{
+    ReadLimits readLimits;
+    readLimits.setMaxDepth(0);
+    BitStreamReader reader(m_byteBuffer.data(), m_byteBuffer.size(), ArrayPreallocation(), readLimits);
+
+    ASSERT_EQ(0, reader.getMaxDepth());
+    ASSERT_THROW(reader.enterRecursiveRead(), CppRuntimeException);
+    ASSERT_EQ(0, reader.getDepth());
 }
 
 TEST_F(BitStreamReaderTest, recursiveRead)

@@ -60,8 +60,9 @@ TEST(ReadLimitsTest, setMaxDepth)
     readLimits.setMaxDepth(ReadLimits::UNLIMITED);
     ASSERT_EQ(ReadLimits::UNLIMITED, readLimits.getMaxDepth());
 
+    // only UNLIMITED switches the limit off, 0 is a limit
     readLimits.setMaxDepth(0);
-    ASSERT_EQ(ReadLimits::UNLIMITED, readLimits.getMaxDepth());
+    ASSERT_EQ(0, readLimits.getMaxDepth());
 
     // the memory limit is independent of the maximum depth
     readLimits.setMaxDepth(10);
