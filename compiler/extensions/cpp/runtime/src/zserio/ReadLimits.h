@@ -98,12 +98,14 @@ public:
     /**
      * Sets a fixed memory limit which does not depend on the size of the read buffer.
      *
-     * \param memoryLimit Memory limit in bytes. UNLIMITED or 0 switch the limit off.
+     * \param memoryLimit Memory limit in bytes. Only UNLIMITED switches the limit off, 0 is a limit of 0 bytes
+     *                    which allows only empty arrays.
      */
     void setMemoryLimit(uint64_t memoryLimit)
     {
         m_memoryLimitMin = memoryLimit;
         m_memoryLimitFactor = 0;
+        m_isFixed = true;
     }
 
     /**
@@ -115,12 +117,14 @@ public:
      */
     uint64_t getMemoryLimit(size_t bufferByteSize) const
     {
-        return detail::calcReadMemoryLimit(m_memoryLimitMin, m_memoryLimitFactor, bufferByteSize);
+        return m_isFixed ? m_memoryLimitMin
+                         : detail::calcReadMemoryLimit(m_memoryLimitMin, m_memoryLimitFactor, bufferByteSize);
     }
 
 private:
     uint64_t m_memoryLimitMin = DEFAULT_MEMORY_LIMIT_MIN;
     uint64_t m_memoryLimitFactor = DEFAULT_MEMORY_LIMIT_FACTOR;
+    bool m_isFixed = false;
 };
 
 } // namespace zserio

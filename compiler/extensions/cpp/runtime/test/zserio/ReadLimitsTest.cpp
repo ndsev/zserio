@@ -37,9 +37,10 @@ TEST(ReadLimitsTest, setMemoryLimit)
     ASSERT_EQ(ReadLimits::UNLIMITED, readLimits.getMemoryLimit(0));
     ASSERT_EQ(ReadLimits::UNLIMITED, readLimits.getMemoryLimit(1024 * 1024));
 
+    // only UNLIMITED switches a set limit off, 0 is a limit of 0 bytes
     readLimits.setMemoryLimit(0);
-    ASSERT_EQ(ReadLimits::UNLIMITED, readLimits.getMemoryLimit(0));
-    ASSERT_EQ(ReadLimits::UNLIMITED, readLimits.getMemoryLimit(1024 * 1024));
+    ASSERT_EQ(0, readLimits.getMemoryLimit(0));
+    ASSERT_EQ(0, readLimits.getMemoryLimit(1024 * 1024));
 }
 
 TEST(ReadLimitsTest, copy)
