@@ -44,7 +44,7 @@ TEST_F(AutoArrayEmptyCompoundsTest, readWithMemoryLimit)
 {
     const size_t numElements = 5;
     AutoArray autoArray = createAutoArray(numElements);
-    const zserio::BitBuffer bitBuffer = zserio::serialize(autoArray);
+    const auto bitBuffer = zserio::serialize(autoArray);
     const uint64_t neededMemory = calcNeededMemory(numElements);
 
     // limit which is exactly enough
@@ -70,7 +70,7 @@ TEST_F(AutoArrayEmptyCompoundsTest, deserializeWithMemoryLimit)
 {
     const size_t numElements = 5;
     AutoArray autoArray = createAutoArray(numElements);
-    const zserio::BitBuffer bitBuffer = zserio::serialize(autoArray);
+    const auto bitBuffer = zserio::serialize(autoArray);
     const uint64_t neededMemory = calcNeededMemory(numElements);
 
     zserio::ReadLimits readLimits;
