@@ -52,7 +52,6 @@ class PackedAutoArrayStructRecursionTest(ArrayTypes.TestCase):
     def testWriteReadFileLength3(self):
         self._checkWriteReadFile(self.AUTO_ARRAY_LENGTH3)
 
-
     def testReadMaxDepth(self):
         # the packed array of each object is one level, also the empty array of the last one
         numNestedObjects = 10
