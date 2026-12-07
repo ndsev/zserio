@@ -188,7 +188,6 @@ class OptionalRecursionTest(OptionalMembers.TestCase):
         readBlock12 = self.api.Block.from_reader(reader, len(self.BLOCK1_DATA))
         self.assertEqual(block12, readBlock12)
 
-
     def testReadMaxDepth(self):
         # each nested block is one level
         numNestedBlocks = 10
