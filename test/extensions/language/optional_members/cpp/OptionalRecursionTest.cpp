@@ -305,7 +305,7 @@ TEST_F(OptionalRecursionTest, readMaxDepth)
     // each nested block is one level
     const size_t numNestedBlocks = 10;
     Block block = createBlockChain(numNestedBlocks);
-    const zserio::BitBuffer buffer = zserio::serialize(block, static_cast<uint8_t>(1));
+    const auto buffer = zserio::serialize(block, static_cast<uint8_t>(1));
 
     zserio::ReadLimits readLimits;
     readLimits.setMaxDepth(numNestedBlocks);
@@ -319,7 +319,7 @@ TEST_F(OptionalRecursionTest, readMaxDepth)
 TEST_F(OptionalRecursionTest, readDefaultMaxDepth)
 {
     Block block = createBlockChain(static_cast<size_t>(zserio::ReadLimits::DEFAULT_MAX_DEPTH));
-    const zserio::BitBuffer buffer = zserio::serialize(block, static_cast<uint8_t>(1));
+    const auto buffer = zserio::serialize(block, static_cast<uint8_t>(1));
     ASSERT_EQ(block, zserio::deserialize<Block>(buffer, static_cast<uint8_t>(1)));
 }
 
