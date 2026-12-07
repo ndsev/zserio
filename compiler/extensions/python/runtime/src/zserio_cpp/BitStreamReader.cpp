@@ -12,10 +12,9 @@ zserio::ReadLimits toCppReadLimits(const py::object& optionalReadLimits, size_t 
             : optionalReadLimits;
     const uint64_t memoryLimit = pythonReadLimits.attr("get_memory_limit")(bufferByteSize).cast<uint64_t>();
 
-    // a limit of 0 bytes (only the factor is set and the buffer is empty) must not switch the C++ limit off,
-    // 1 byte refuses every charge as 0 bytes does, because python charges at least 24 bytes per element
+    // the C++ setter takes the limit as it is: only UNLIMITED switches it off, 0 is a limit of 0 bytes
     zserio::ReadLimits readLimits;
-    readLimits.setMemoryLimit(memoryLimit == 0 ? 1 : memoryLimit);
+    readLimits.setMemoryLimit(memoryLimit);
     // the python maximum depth is never 0, UNLIMITED is the maximum value of uint64_t in both implementations
     readLimits.setMaxDepth(pythonReadLimits.attr("get_max_depth")().cast<uint64_t>());
 

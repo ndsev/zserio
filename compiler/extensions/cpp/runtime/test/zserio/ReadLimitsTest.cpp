@@ -1,3 +1,4 @@
+#include <cstdint>
 #include <limits>
 
 #include "gtest/gtest.h"
@@ -38,9 +39,10 @@ TEST(ReadLimitsTest, setMemoryLimit)
     ASSERT_EQ(ReadLimits::UNLIMITED, readLimits.getMemoryLimit(0));
     ASSERT_EQ(ReadLimits::UNLIMITED, readLimits.getMemoryLimit(1024 * 1024));
 
+    // only UNLIMITED switches a set limit off, 0 is a limit of 0 bytes
     readLimits.setMemoryLimit(0);
-    ASSERT_EQ(ReadLimits::UNLIMITED, readLimits.getMemoryLimit(0));
-    ASSERT_EQ(ReadLimits::UNLIMITED, readLimits.getMemoryLimit(1024 * 1024));
+    ASSERT_EQ(0, readLimits.getMemoryLimit(0));
+    ASSERT_EQ(0, readLimits.getMemoryLimit(1024 * 1024));
 }
 
 TEST(ReadLimitsTest, defaultMaxDepth)
@@ -107,14 +109,11 @@ TEST(ReadLimitsTest, calcReadMemoryLimit)
     ASSERT_EQ(std::numeric_limits<uint64_t>::max(),
             detail::calcReadMemoryLimit(0, std::numeric_limits<uint64_t>::max(), 2));
     ASSERT_EQ(static_cast<uint64_t>(maxSize), detail::calcReadMemoryLimit(0, 1, maxSize));
-    if (sizeof(size_t) == sizeof(uint64_t))
-    {
-        ASSERT_EQ(std::numeric_limits<uint64_t>::max(), detail::calcReadMemoryLimit(0, 2, maxSize));
-    }
-    else
-    {
-        ASSERT_EQ(static_cast<uint64_t>(maxSize) * 2, detail::calcReadMemoryLimit(0, 2, maxSize));
-    }
+#if SIZE_MAX == UINT64_MAX
+    ASSERT_EQ(std::numeric_limits<uint64_t>::max(), detail::calcReadMemoryLimit(0, 2, maxSize));
+#else
+    ASSERT_EQ(static_cast<uint64_t>(maxSize) * 2, detail::calcReadMemoryLimit(0, 2, maxSize));
+#endif
 }
 
 } // namespace zserio

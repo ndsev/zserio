@@ -312,43 +312,62 @@ public interface BitStreamReader extends Closeable
 
     /**
      * Gets the memory limit in bytes for all arrays read by this reader.
+     * <p>
+     * A reader which does not override this method has no memory limit and returns ReadLimits.UNLIMITED.
      *
      * @return Memory limit, ReadLimits.UNLIMITED when the limit is switched off.
      */
-    long getMemoryLimit();
+    default long getMemoryLimit()
+    {
+        return ReadLimits.UNLIMITED;
+    }
 
     /**
      * Gets the memory in bytes charged against the memory limit so far.
+     * <p>
+     * A reader which does not override this method charges nothing and returns 0.
      *
      * @return Charged memory.
      */
-    long getMemoryUsed();
+    default long getMemoryUsed()
+    {
+        return 0;
+    }
 
     /**
      * Charges the memory an array read will create against the memory limit.
      * <p>
-     * Called once per array, before its first element is created.
+     * Called once per array, before its first element is created. A reader which does not override this method
+     * charges nothing and never refuses an array: it keeps the behaviour of readers from before the memory
+     * limit was introduced. {@link ByteArrayBitStreamReader} overrides it.
      *
      * @param numElements Number of array elements.
      * @param elementSize Size of one array element in memory in bytes.
      *
      * @throws IOException When the charged memory would exceed the memory limit.
      */
-    void chargeArrayMemory(int numElements, int elementSize) throws IOException;
+    default void chargeArrayMemory(int numElements, int elementSize) throws IOException
+    {}
 
     /**
      * Gets the maximum nesting depth of recursive types.
      *
      * @return Maximum depth, ReadLimits.UNLIMITED when the limit is switched off.
      */
-    long getMaxDepth();
+    default long getMaxDepth()
+    {
+        return ReadLimits.UNLIMITED;
+    }
 
     /**
      * Gets the current nesting depth of recursive types.
      *
      * @return Number of nesting levels entered and not yet left.
      */
-    long getDepth();
+    default long getDepth()
+    {
+        return 0;
+    }
 
     /**
      * Enters one nesting level of a recursive type.
@@ -358,10 +377,12 @@ public interface BitStreamReader extends Closeable
      *
      * @throws IOException When the nesting depth would exceed the maximum depth.
      */
-    void enterRecursiveRead() throws IOException;
+    default void enterRecursiveRead() throws IOException
+    {}
 
     /**
      * Leaves one nesting level of a recursive type.
      */
-    void leaveRecursiveRead();
+    default void leaveRecursiveRead()
+    {}
 }

@@ -1,6 +1,7 @@
 import os
 import unittest
 
+from zserio import readlimits
 from zserio.bitreader import BitStreamReader
 from zserio.readlimits import ReadLimits, ReadDepthGuard, calc_memory_limit, read_default
 from zserio.exception import PythonRuntimeException
@@ -9,14 +10,14 @@ from zserio.exception import PythonRuntimeException
 class ReadLimitsTest(unittest.TestCase):
 
     def test_default_values(self):
-        self.assertEqual(64 * 1024 * 1024, ReadLimits.BUILTIN_MEMORY_LIMIT_MIN)
-        self.assertEqual(1024, ReadLimits.BUILTIN_MEMORY_LIMIT_FACTOR)
+        self.assertEqual(64 * 1024 * 1024, readlimits.BUILTIN_MEMORY_LIMIT_MIN)
+        self.assertEqual(1024, readlimits.BUILTIN_MEMORY_LIMIT_FACTOR)
         self.assertEqual(256, ReadLimits.BUILTIN_MAX_DEPTH)
         self.assertEqual(2**64 - 1, ReadLimits.UNLIMITED)
 
         # the tests run without the environment variables
-        self.assertEqual(ReadLimits.BUILTIN_MEMORY_LIMIT_MIN, ReadLimits.DEFAULT_MEMORY_LIMIT_MIN)
-        self.assertEqual(ReadLimits.BUILTIN_MEMORY_LIMIT_FACTOR, ReadLimits.DEFAULT_MEMORY_LIMIT_FACTOR)
+        self.assertEqual(readlimits.BUILTIN_MEMORY_LIMIT_MIN, readlimits.DEFAULT_MEMORY_LIMIT_MIN)
+        self.assertEqual(readlimits.BUILTIN_MEMORY_LIMIT_FACTOR, readlimits.DEFAULT_MEMORY_LIMIT_FACTOR)
         self.assertEqual(ReadLimits.BUILTIN_MAX_DEPTH, ReadLimits.DEFAULT_MAX_DEPTH)
 
     def test_read_default(self):
@@ -44,8 +45,8 @@ class ReadLimitsTest(unittest.TestCase):
 
     def test_default_memory_limit(self):
         read_limits = ReadLimits()
-        min_limit = ReadLimits.DEFAULT_MEMORY_LIMIT_MIN
-        factor = ReadLimits.DEFAULT_MEMORY_LIMIT_FACTOR
+        min_limit = readlimits.DEFAULT_MEMORY_LIMIT_MIN
+        factor = readlimits.DEFAULT_MEMORY_LIMIT_FACTOR
 
         self.assertEqual(min_limit, read_limits.get_memory_limit(0))
         self.assertEqual(min_limit, read_limits.get_memory_limit(1))
@@ -63,9 +64,10 @@ class ReadLimitsTest(unittest.TestCase):
         self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_memory_limit(0))
         self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_memory_limit(1024 * 1024))
 
+        # only UNLIMITED switches a set limit off, 0 is a limit of 0 bytes
         read_limits.set_memory_limit(0)
-        self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_memory_limit(0))
-        self.assertEqual(ReadLimits.UNLIMITED, read_limits.get_memory_limit(1024 * 1024))
+        self.assertEqual(0, read_limits.get_memory_limit(0))
+        self.assertEqual(0, read_limits.get_memory_limit(1024 * 1024))
 
         with self.assertRaises(PythonRuntimeException):
             read_limits.set_memory_limit(-1)
