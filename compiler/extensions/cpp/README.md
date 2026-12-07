@@ -472,9 +472,9 @@ zserio::BitStreamReader reader(buffer, zserio::ArrayPreallocation(), readLimits)
 auto object = zserio::deserialize<SomeZserioObject>(bitBuffer, readLimits);
 ```
 
-The defaults can be set for a whole build by the following definitions. They must be the same in all
-translation units of the build, the zserio runtime library included, because readers which the generated
-code creates itself (SQLite tables, services and pubsub) use them as well:
+The defaults are compiled into the zserio runtime library. They can be set by the following definitions when
+the runtime library is built; other translation units do not need them and are not affected by them. The
+defaults apply to readers which the generated code creates itself (SQLite tables, services and pubsub) as well:
 
 | Definition | Default | Meaning |
 | ---------- | ------- | ------- |
