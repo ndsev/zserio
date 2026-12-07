@@ -209,6 +209,10 @@ class ReadDepthGuard:
     Generated code uses it around the read of a recursive field. The level is left when the context ends, also
     by an exception. When the outermost level ends by RecursionError, because the recursion limit of Python was
     reached, PythonRuntimeException is raised instead.
+
+    A reader which only imitates :class:`zserio.bitreader.BitStreamReader` and has no ``enter_recursive_read``
+    and ``leave_recursive_read`` methods still reads, but its levels are not counted, so it is not protected by
+    any depth limit, and a RecursionError from it stays as it is.
     """
 
     def __init__(self, reader: typing.Any) -> None:
@@ -219,9 +223,13 @@ class ReadDepthGuard:
         """
 
         self._reader = reader
+        self._counts_levels = hasattr(reader, "enter_recursive_read") and hasattr(
+            reader, "leave_recursive_read"
+        )
 
     def __enter__(self) -> None:
-        self._reader.enter_recursive_read()
+        if self._counts_levels:
+            self._reader.enter_recursive_read()
 
     def __exit__(
         self,
@@ -229,6 +237,9 @@ class ReadDepthGuard:
         exc_value: typing.Optional[BaseException],
         traceback: typing.Optional[types.TracebackType],
     ) -> None:
+        if not self._counts_levels:
+            return
+
         self._reader.leave_recursive_read()
         if isinstance(exc_value, RecursionError) and self._reader.depth == 0:
             raise PythonRuntimeException(
