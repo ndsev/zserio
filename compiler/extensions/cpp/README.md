@@ -472,6 +472,10 @@ zserio::BitStreamReader reader(buffer, zserio::ArrayPreallocation(), readLimits)
 auto object = zserio::deserialize<SomeZserioObject>(bitBuffer, readLimits);
 ```
 
+The default grows with the size of the input, and the size of the input is chosen by the sender: a sender of
+a 1 MiB message can still make a reader create about 1 GiB. A service which accepts large messages from peers
+it does not fully trust should therefore set a fixed limit which fits its own data.
+
 The defaults are compiled into the zserio runtime library. They can be set by the following definitions when
 the runtime library is built; other translation units do not need them and are not affected by them. The
 defaults apply to readers which the generated code creates itself (SQLite tables, services and pubsub) as well:
