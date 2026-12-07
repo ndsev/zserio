@@ -269,8 +269,8 @@ bytes and only `ReadLimits.UNLIMITED` switches the limit off.
 
 Please note that the limit bounds how far reading can grow; it is not a budget of the memory really used. The
 24 bytes per object element are a floor, not a bound: a real object, its fields and the objects it holds take
-more, by a factor which depends on the schema. One reader charges every packed array it reads, also when the
-same data are read again after the bit position was set back.
+more, by a factor which depends on the schema. One reader charges every array it reads, also when the same
+data are read again after the bit position was set back.
 
 An own implementation of `zserio.runtime.io.BitStreamReader` which does not override the methods for the
 memory limit has no limit, as before this version.

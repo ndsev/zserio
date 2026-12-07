@@ -3,7 +3,7 @@ package zserio.runtime.io;
 /**
  * Limits which bound the memory a single reader can create while reading data.
  * <p>
- * Each packed array read charges its number of elements multiplied by the size of one element in memory
+ * Every array read charges its number of elements multiplied by the size of one element in memory
  * against the memory limit, once, before its first element is created. A read which would exceed the limit
  * throws IOException. The size of one element is the width of a primitive element, 8 bytes for an element of
  * an enum type and 24 bytes for any other object element (a reference and a minimal object).

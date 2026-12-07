@@ -311,7 +311,7 @@ public interface BitStreamReader extends Closeable
     int getMaxPreallocatedArraySize();
 
     /**
-     * Gets the memory limit in bytes for all packed arrays read by this reader.
+     * Gets the memory limit in bytes for all arrays read by this reader.
      * <p>
      * A reader which does not override this method has no memory limit and returns ReadLimits.UNLIMITED.
      *
