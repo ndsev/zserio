@@ -281,5 +281,5 @@ the constants `zserio.readlimits.DEFAULT_MEMORY_LIMIT_MIN` and `zserio.readlimit
 
 Please note that the limit bounds how far reading can grow; it is not a budget of the memory really used. The
 24 bytes per element are a floor, not a bound: a real Python object, its attributes and the objects it holds
-take more, by a factor which depends on the schema. One reader charges every packed array it reads, also when
-the same data are read again after the bit position was set back.
+take more, by a factor which depends on the schema. One reader charges every array it reads, also when the
+same data are read again after the bit position was set back.

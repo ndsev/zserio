@@ -661,7 +661,7 @@ class BitStreamReader:
     @property
     def memory_limit(self) -> int:
         """
-        Gets the memory limit in bytes for all packed arrays read by this reader.
+        Gets the memory limit in bytes for all arrays read by this reader.
 
         :returns: Memory limit, ReadLimits.UNLIMITED when the limit is switched off.
         """
