@@ -103,7 +103,7 @@ public:
 
         const size_t maxArrayPreallocation; /**< Maximum initial array allocation. */
 
-        const uint64_t memoryLimit; /**< Memory limit in bytes for all arrays read by this reader. */
+        const uint64_t memoryLimit; /**< Memory limit in bytes for all packed arrays read by this reader. */
         uint64_t memoryUsed; /**< Memory in bytes charged against the memory limit so far. */
     };
 
@@ -461,7 +461,7 @@ public:
     }
 
     /**
-     * Gets the memory limit in bytes for all arrays read by this reader.
+     * Gets the memory limit in bytes for all packed arrays read by this reader.
      *
      * \return Memory limit, ReadLimits::UNLIMITED when the limit is switched off.
      */

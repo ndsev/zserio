@@ -68,10 +68,13 @@ inline uint64_t calcReadMemoryLimit(uint64_t memoryLimitMin, uint64_t memoryLimi
 /**
  * Limits which bound the memory a single reader can create while reading data.
  *
- * Each array read charges its number of elements multiplied by the size of one element in memory against
- * the memory limit, once, before its first element is created. A read which would exceed the limit throws
- * CppRuntimeException. The charged amount is an estimate: the memory really used by the allocator can be two
- * or three times higher while an array grows.
+ * Each packed array read charges its number of elements multiplied by the size of one element in memory
+ * (sizeof) against the memory limit, once, before its first element is created. A read which would exceed
+ * the limit throws CppRuntimeException.
+ *
+ * The limit bounds how far reading can grow; it is not a budget of the memory really used. The charged amount
+ * is an estimate: elements which own heap memory, such as choices and unions, use more than their sizeof, and
+ * while an array grows, its old and its new memory exist at the same time.
  *
  * The amount charged only grows within one reader. Reading the same data again after the bit position was set
  * back charges it again.
