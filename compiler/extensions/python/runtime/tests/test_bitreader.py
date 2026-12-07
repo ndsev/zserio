@@ -248,6 +248,9 @@ class BitStreamReaderTest(unittest.TestCase):
         with self.assertRaises(PythonRuntimeException):
             reader.read_bitbuffer()
 
+
+class BitStreamReaderReadLimitsTest(unittest.TestCase):
+
     def test_default_memory_limit(self):
         reader = BitStreamReader(bytes(16))
         self.assertEqual(readlimits.DEFAULT_MEMORY_LIMIT_MIN, reader.memory_limit)
