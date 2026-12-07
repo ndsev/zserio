@@ -351,6 +351,8 @@ public interface BitStreamReader extends Closeable
 
     /**
      * Gets the maximum nesting depth of recursive types.
+     * <p>
+     * A reader which does not override this method has no depth limit and returns ReadLimits.UNLIMITED.
      *
      * @return Maximum depth, ReadLimits.UNLIMITED when the limit is switched off.
      */
@@ -361,6 +363,8 @@ public interface BitStreamReader extends Closeable
 
     /**
      * Gets the current nesting depth of recursive types.
+     * <p>
+     * A reader which does not override this method counts no levels and returns 0.
      *
      * @return Number of nesting levels entered and not yet left.
      */
@@ -373,7 +377,10 @@ public interface BitStreamReader extends Closeable
      * Enters one nesting level of a recursive type.
      * <p>
      * Called when the read of a recursive field starts. Each call must be paired with leaveRecursiveRead()
-     * when the read ends, also when it ends by an exception.
+     * when the read ends, also when it ends by an exception. A reader which does not override this method and
+     * leaveRecursiveRead() counts no levels and never refuses a level: it keeps the behaviour of readers from
+     * before the depth limit was introduced, where only the thread stack bounds the depth. The methods have no
+     * state of their own to count with. {@link ByteArrayBitStreamReader} overrides them.
      *
      * @throws IOException When the nesting depth would exceed the maximum depth.
      */
@@ -382,6 +389,8 @@ public interface BitStreamReader extends Closeable
 
     /**
      * Leaves one nesting level of a recursive type.
+     * <p>
+     * A reader which does not override this method does nothing.
      */
     default void leaveRecursiveRead()
     {}

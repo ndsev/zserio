@@ -12,10 +12,13 @@ import zserio.runtime.io.BitStreamReader;
 import zserio.runtime.io.ByteArrayBitStreamReader;
 import zserio.runtime.io.ByteArrayBitStreamWriter;
 import zserio.runtime.io.ReadLimits;
+import zserio.runtime.io.SerializeUtil;
+
+import test_object.CreatorRecursive;
 
 /**
- * Tests the default bodies of the methods which the memory limit added to BitStreamReader and RawArray, as an
- * implementation outside of the runtime gets them.
+ * Tests the default bodies of the methods which the memory limit and the depth limit added to BitStreamReader
+ * and RawArray, as an implementation outside of the runtime gets them.
  */
 public class ReadLimitsDefaultMethodsTest
 {
@@ -55,6 +58,47 @@ public class ReadLimitsDefaultMethodsTest
     }
 
     @Test
+    public void readerDepthDefaults() throws IOException
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(0);
+        try (final BitStreamReader reader = new DelegatingBitStreamReader(
+                     new ByteArrayBitStreamReader(new byte[16], 16, readLimits)))
+        {
+            assertEquals(ReadLimits.UNLIMITED, reader.getMaxDepth());
+            assertEquals(0, reader.getDepth());
+            reader.enterRecursiveRead();
+            reader.enterRecursiveRead();
+            assertEquals(0, reader.getDepth());
+            reader.leaveRecursiveRead();
+            assertEquals(0, reader.getDepth());
+        }
+    }
+
+    @Test
+    public void readerWithoutLimitReadsRecursiveType() throws IOException
+    {
+        final CreatorRecursive nested = new CreatorRecursive();
+        nested.setValue(2);
+        nested.setChildren(new CreatorRecursive[0]);
+        final CreatorRecursive recursive = new CreatorRecursive();
+        recursive.setValue(1);
+        recursive.setNested(nested);
+        recursive.setChildren(new CreatorRecursive[0]);
+        final BitBuffer bitBuffer = SerializeUtil.serialize(recursive);
+
+        // a reader which does not override the depth methods keeps the behaviour from before the depth limit
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(0);
+        try (final BitStreamReader reader = new DelegatingBitStreamReader(
+                     new ByteArrayBitStreamReader(bitBuffer, 16, readLimits)))
+        {
+            assertEquals(recursive, new CreatorRecursive(reader));
+            assertEquals(0, reader.getDepth());
+        }
+    }
+
+    @Test
     public void rawArrayDefaultElementSize() throws IOException
     {
         final ArrayTraits arrayTraits = new ArrayTraits.SignedBitFieldIntArrayTraits(32);
@@ -83,7 +127,7 @@ public class ReadLimitsDefaultMethodsTest
         }
     }
 
-    // a reader outside of the runtime which overrides none of the memory limit methods
+    // a reader outside of the runtime which overrides none of the memory limit and depth limit methods
     private static final class DelegatingBitStreamReader implements BitStreamReader
     {
         DelegatingBitStreamReader(BitStreamReader delegate)
