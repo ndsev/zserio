@@ -176,7 +176,6 @@ class OptionalArrayRecursionTest(OptionalMembers.TestCase):
         readTeamLead = zserio.deserialize_from_file(self.api.Employee, filename)
         self.assertEqual(teamLead, readTeamLead)
 
-
     def testReadMaxDepth(self):
         # the array of team members of each team lead is one level
         numTeamLeads = 10
