@@ -559,7 +559,7 @@ small types only.
 
 Expressions of a schema can divide by, or take the modulo by, values which are read from the data, for example
 in array lengths, conditions of optional fields, constraints, parameters and lengths of dynamic bit fields.
-Where the divisor of an integer division or modulo is not a constant, the generated code calls
+Where such an integer division or modulo can divide by a value from the data, the generated code calls
 `zserio::detail::checkedDivide()` or `zserio::detail::checkedModulo()` from `zserio/CheckedDivision.h` instead
 of the plain operator. A divisor of zero throws `zserio::CppRuntimeException` with the message "Division by
 zero in an expression!" or "Modulo by zero in an expression!". A signed division or modulo of the most negative
@@ -567,10 +567,25 @@ value by minus one throws `zserio::CppRuntimeException` with the message "Overfl
 expression!" or "Overflow of a signed modulo in an expression!". Both cases are undefined behaviour of the
 plain operators. All other results have the same type and value as the results of the plain operators.
 
-A division or modulo by a constant other than zero and minus one keeps the plain operator, and so does a
-divisor which consists only of literals and constants and whose range excludes zero and minus one, for example
-`TOTAL / (FLAG ? 2 : 4)`. Such divisors stay usable in `constexpr` constants and `case` labels. Floating point
-division is not checked.
+A division or modulo keeps the plain operator when
+
+- neither operand reads data, so it contains no field, parameter, function call or array index; such an
+  expression stays a constant expression in `constexpr` constants and `case` labels, for example
+  `TOTAL / (FLAG ? 2 : 4)` or `TOTAL / MINUS_ONE`, or
+- the divisor is a single literal, a single constant, or `valueof` of a single enumeration item or bitmask
+  value, whose value is neither zero nor minus one, for example `value / 4` or `value / ITEM_SIZE`.
+
+Every other integer division or modulo is checked, also when its divisor consists only of constants and its
+dividend reads data, for example `value / (FLAG ? 2 : 4)` or `value / -2`. Floating point division is not
+checked.
+
+The three languages treat the most negative value of a signed type divided by minus one differently: C++ throws
+the exception above, Java wraps around to the most negative value and its modulo gives 0, as before, and Python
+computes the exact result.
+
+With `-withTypeInfoCode`, the expression texts in the type information show the checked call where the
+generated code calls it, for example `::zserio::detail::checkedDivide(getTotal(), getDivisor())` instead of
+`getTotal() / getDivisor()`.
 
 ## Compatibility Check
 
