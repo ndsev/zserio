@@ -417,9 +417,10 @@ class PythonExpressionFormattingPolicy implements ExpressionFormattingPolicy
     private static boolean needsCheckedDivision(Expression expr)
     {
         // integer and floating point division and modulo by zero raise ZeroDivisionError in Python, so only
-        // an integer constant or a floating point literal divisor which is not zero keeps the plain operator
+        // an expression which reads no data, a known divisor or a floating point literal divisor which is not
+        // zero keeps the plain operator
         final Expression divisorExpr = expr.op2();
-        if (DivisorUtil.isNonZeroConstant(divisorExpr, false))
+        if (DivisorUtil.keepsPlainOperator(expr, false))
             return false;
 
         return !isNonZeroFloatLiteral(divisorExpr);
