@@ -282,7 +282,9 @@ public class OptionalArrayRecursionTest
     @Test
     public void readDefaultMaxDepth()
     {
-        final Employee teamLead = createTeamLeadChain((int)ReadLimits.DEFAULT_MAX_DEPTH);
+        // at most 300 levels, so that a runtime without a default depth limit does not build an endless chain
+        final int numLevels = (int)Math.min(ReadLimits.DEFAULT_MAX_DEPTH, 300);
+        final Employee teamLead = createTeamLeadChain(numLevels);
         final BitBuffer bitBuffer = SerializeUtil.serialize(teamLead);
         assertEquals(teamLead, SerializeUtil.deserialize(Employee.class, bitBuffer));
     }

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import zserio.runtime.ZserioError;
 import zserio.runtime.io.BitBuffer;
+import zserio.runtime.io.ByteArrayBitStreamReader;
 import zserio.runtime.io.ByteArrayBitStreamWriter;
 import zserio.runtime.io.ReadLimits;
 import zserio.runtime.io.SerializeUtil;
@@ -212,11 +213,38 @@ public class PackedAutoArrayStructRecursionTest
     @Test
     public void readDefaultMaxDepth()
     {
-        final PackedAutoArrayRecursion packedAutoArrayRecursion =
-                createChain((int)ReadLimits.DEFAULT_MAX_DEPTH - 1);
+        // at most 300 levels, so that a runtime without a default depth limit does not build an endless chain
+        final int numLevels = (int)Math.min(ReadLimits.DEFAULT_MAX_DEPTH, 300);
+        if (numLevels == 0)
+        {
+            // a default of 0 levels allows no array of the type, not even an empty one
+            final BitBuffer bitBuffer = SerializeUtil.serialize(createChain(0));
+            assertThrows(ZserioError.class,
+                    () -> SerializeUtil.deserialize(PackedAutoArrayRecursion.class, bitBuffer));
+            return;
+        }
+
+        // the empty array of the last object is a level as well
+        final PackedAutoArrayRecursion packedAutoArrayRecursion = createChain(numLevels - 1);
         final BitBuffer bitBuffer = SerializeUtil.serialize(packedAutoArrayRecursion);
         assertEquals(
                 packedAutoArrayRecursion, SerializeUtil.deserialize(PackedAutoArrayRecursion.class, bitBuffer));
+    }
+
+    @Test
+    public void depthAfterFailedRead() throws IOException
+    {
+        final int numNestedObjects = 10;
+        final BitBuffer bitBuffer = SerializeUtil.serialize(createChain(numNestedObjects));
+
+        // one level below what the data need, the read fails inside the generated read of a level
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(numNestedObjects);
+        try (final ByteArrayBitStreamReader reader = new ByteArrayBitStreamReader(bitBuffer, 16, readLimits))
+        {
+            assertThrows(IOException.class, () -> new PackedAutoArrayRecursion(reader));
+            assertEquals(0, reader.getDepth());
+        }
     }
 
     // a chain of objects, each one the only element of the packed array of its parent, the last one with an
