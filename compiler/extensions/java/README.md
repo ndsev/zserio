@@ -244,6 +244,11 @@ which would exceed the maximum depth throws `IOException` with the message
 "ByteArrayBitStreamReader: Depth limit exceeded while reading a recursive type!" (`zserio.runtime.ZserioError`
 from the `SerializeUtil` methods). Schemas without recursive types are not affected.
 
+A chain of n values nested in one another therefore needs n levels through an optional field and n + 1 levels
+through an array, because the innermost, empty array counts as well. Valid data nested deeper than the maximum
+depth is refused, also data which earlier versions of zserio read. To read such data, raise the maximum depth by
+`setMaxDepth()` or, for the whole process, by the system property `zserio.readMaxDepth` (see below).
+
 By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer and the
 maximum depth is 256 levels. Both can be set by `zserio.runtime.io.ReadLimits`, which is accepted by the
 [`zserio.runtime.io.ByteArrayBitStreamReader`](https://zserio.org/doc/runtime/latest/java/zserio/runtime/io/ByteArrayBitStreamReader.html)
@@ -291,9 +296,11 @@ and pubsub) as well:
 
 A value of 0 removes its part of the memory limit; when both memory values are 0, the memory limit is switched
 off. This differs from `setMemoryLimit()`, where 0 is a limit of 0 bytes and only `ReadLimits.UNLIMITED`
-switches the limit off. In the same way, `zserio.readMaxDepth` set to 0 switches the depth limit off, while
-`setMaxDepth()` takes 0 as a limit of 0 levels which allows no recursive field to be read. A value which is not
-a non-negative integer is ignored.
+switches the limit off. A memory value which is not a non-negative integer is ignored.
+
+`zserio.readMaxDepth` is the maximum number of levels; 0 is a limit of 0 levels, which allows no recursive field
+to be read, and -1 switches the depth limit off. Any other value is ignored and the built-in default of 256
+levels applies.
 
 Please note that the limit bounds how far reading can grow; it is not a budget of the memory really used. The
 24 bytes per object element are a floor, not a bound: a real object, its fields and the objects it holds take
@@ -308,11 +315,17 @@ depth limit, as before this version.
 The JSON reader applies the same maximum depth when it creates the value of a recursive field;
 `zserio.runtime.json.JsonReader` and `zserio.runtime.creator.ZserioTreeCreator` accept `ReadLimits` as a
 constructor argument. A JSON input which is nested deeper throws `zserio.runtime.ZserioError` with the message
-"ZserioTreeCreator: Depth limit exceeded while creating a recursive type!".
+"ZserioTreeCreator: Depth limit exceeded while creating a recursive type!". The JSON reader uses only the
+maximum depth of the `ReadLimits` it is given; it does not apply the memory limit.
 
-Measured with small test schemas (Java 11 on arm64), one level of a recursive type needed up to 1052 bytes of
-stack before the code was compiled by the JIT compiler, so 256 levels need up to about 270 KB. A larger maximum
-depth needs a larger thread stack (`-Xss` or the stack size argument of `Thread`).
+The maximum depth limits levels, it is not a bound on the stack. The values of a recursive type are kept on the
+heap, but each level costs the frames of the calls between two levels, and their size depends on the JVM, on
+whether the code runs interpreted or compiled, and on the schema. Applications which read on threads with a
+small stack should lower the maximum depth or give the thread a larger stack (`-Xss` or the stack size argument
+of `Thread`).
+
+For comparison, small test types needed up to 1052 bytes of stack per level before the code was compiled by the
+JIT compiler, measured with Java 11 on arm64. These figures hold for small types only.
 
 ## Division in Expressions
 

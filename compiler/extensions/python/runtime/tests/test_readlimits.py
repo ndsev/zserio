@@ -1,4 +1,5 @@
 import os
+import sys
 import unittest
 
 from test_object.api import CreatorRecursive
@@ -6,7 +7,13 @@ from test_object.api import CreatorRecursive
 import zserio
 from zserio import readlimits
 from zserio.bitreader import BitStreamReader
-from zserio.readlimits import ReadLimits, ReadDepthGuard, calc_memory_limit, read_default
+from zserio.readlimits import (
+    ReadLimits,
+    ReadDepthGuard,
+    calc_memory_limit,
+    read_default,
+    read_max_depth_default,
+)
 from zserio.exception import PythonRuntimeException
 
 
@@ -43,6 +50,35 @@ class ReadLimitsTest(unittest.TestCase):
 
             os.environ[env_name] = "64MiB"
             self.assertEqual(5, read_default(env_name, 5))
+        finally:
+            os.environ.pop(env_name, None)
+
+    def test_read_max_depth_default(self):
+        env_name = "ZSERIO_TEST_READ_MAX_DEPTH_ENV"
+        try:
+            os.environ.pop(env_name, None)
+            self.assertEqual(5, read_max_depth_default(env_name, 5))
+
+            os.environ[env_name] = "1000"
+            self.assertEqual(1000, read_max_depth_default(env_name, 5))
+
+            # 0 is a limit of 0 levels
+            os.environ[env_name] = " 0 "
+            self.assertEqual(0, read_max_depth_default(env_name, 5))
+
+            # -1 switches the limit off
+            os.environ[env_name] = "-1"
+            self.assertEqual(ReadLimits.UNLIMITED, read_max_depth_default(env_name, 5))
+
+            # any other value is ignored
+            os.environ[env_name] = "-2"
+            self.assertEqual(5, read_max_depth_default(env_name, 5))
+
+            os.environ[env_name] = str(ReadLimits.UNLIMITED + 1)
+            self.assertEqual(5, read_max_depth_default(env_name, 5))
+
+            os.environ[env_name] = "256 levels"
+            self.assertEqual(5, read_max_depth_default(env_name, 5))
         finally:
             os.environ.pop(env_name, None)
 
@@ -181,6 +217,46 @@ class ReadLimitsTest(unittest.TestCase):
         with self.assertRaises(RecursionError):
             with ReadDepthGuard(reader):
                 raise RecursionError("maximum recursion depth exceeded")
+
+    def test_read_depth_guard_without_depth_property(self):
+        # a reader with the two methods but without depth is not counted either
+        class ImitatingReader:
+            def enter_recursive_read(self):
+                raise AssertionError("not expected to be called")
+
+            def leave_recursive_read(self):
+                raise AssertionError("not expected to be called")
+
+        reader = ImitatingReader()
+        with self.assertRaises(RecursionError):
+            with ReadDepthGuard(reader):
+                raise RecursionError("maximum recursion depth exceeded")
+
+    def test_read_recursive_type_recursion_limit(self):
+        # a binary read which reaches the recursion limit of Python ends in PythonRuntimeException
+        old_recursion_limit = sys.getrecursionlimit()
+        try:
+            sys.setrecursionlimit(max(old_recursion_limit, 10000))
+            recursive = CreatorRecursive(0)
+            for value in range(1, 101):
+                recursive = CreatorRecursive(value, recursive, [])
+            bitbuffer = zserio.serialize(recursive)
+
+            read_limits = ReadLimits()
+            read_limits.set_max_depth(ReadLimits.UNLIMITED)
+            reader = BitStreamReader.from_bitbuffer(bitbuffer, read_limits=read_limits)
+            sys.setrecursionlimit(200)
+            with self.assertRaises(PythonRuntimeException) as context:
+                CreatorRecursive.from_reader(reader)
+        finally:
+            sys.setrecursionlimit(old_recursion_limit)
+
+        self.assertEqual(
+            "BitStreamReader: Python recursion limit reached while reading a recursive type!",
+            str(context.exception),
+        )
+        self.assertIsInstance(context.exception.__cause__, RecursionError)
+        self.assertEqual(0, reader.depth)
 
     def test_read_recursive_type_without_depth_methods(self):
         recursive = CreatorRecursive(1, CreatorRecursive(2, None, []), [])

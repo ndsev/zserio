@@ -101,11 +101,12 @@ public final class ZserioTreeCreator
                     "ZserioTreeCreator: Member '" + fieldInfo.getSchemaName() + "' is not an array!");
         }
 
+        final List<Object> array = new ArrayList<Object>();
         if (isRecursive(parentTypeInfo, fieldInfo))
             enterRecursiveField();
 
         fieldInfoStack.push(fieldInfo);
-        valueStack.push(new ArrayList<Object>());
+        valueStack.push(array);
         state = State.IN_ARRAY;
     }
 
@@ -150,10 +151,11 @@ public final class ZserioTreeCreator
                     "ZserioTreeCreator: Member '" + fieldInfo.getSchemaName() + "' is not a compound!");
         }
 
+        // the level is entered when the object exists, so that a failed creation leaves no level entered
+        final Object compound = createObject(fieldInfo, valueStack.peek());
         if (isRecursive(parentTypeInfo, fieldInfo))
             enterRecursiveField();
 
-        final Object compound = createObject(fieldInfo, valueStack.peek());
         fieldInfoStack.push(fieldInfo);
         valueStack.push(compound);
         state = State.IN_COMPOUND;

@@ -161,9 +161,11 @@ public class ZserioTreeCreatorTest
     @Test
     public void createRecursiveObjectDefaultMaxDepth()
     {
+        // at most 300 levels, so that a runtime without a default depth limit does not create an endless chain
+        final int numLevels = (int)Math.min(ReadLimits.DEFAULT_MAX_DEPTH, 300);
         final ZserioTreeCreator creator = new ZserioTreeCreator(CreatorRecursive.typeInfo());
         creator.beginRoot();
-        createRecursiveLevels(creator, (int)ReadLimits.DEFAULT_MAX_DEPTH);
+        createRecursiveLevels(creator, numLevels);
         assertTrue(creator.endRoot() instanceof CreatorRecursive);
     }
 
@@ -174,7 +176,8 @@ public class ZserioTreeCreatorTest
         readLimits.setMaxDepth(ReadLimits.UNLIMITED);
         final ZserioTreeCreator creator = new ZserioTreeCreator(CreatorRecursive.typeInfo(), readLimits);
         creator.beginRoot();
-        createRecursiveLevels(creator, (int)ReadLimits.DEFAULT_MAX_DEPTH + 1);
+        // more levels than the shipped default allows
+        createRecursiveLevels(creator, 300);
         assertTrue(creator.endRoot() instanceof CreatorRecursive);
     }
 

@@ -406,8 +406,10 @@ public class JsonReaderTest
     @Test
     public void readRecursiveObjectDefaultMaxDepth() throws IOException
     {
-        final int numLevels = (int)ReadLimits.DEFAULT_MAX_DEPTH - 1;
-        try (final JsonReader jsonReader = new JsonReader(new StringReader(makeRecursiveJson(numLevels))))
+        // at most 300 levels, so that a runtime without a default depth limit does not build an endless chain
+        final int numLevels = (int)Math.min(ReadLimits.DEFAULT_MAX_DEPTH, 300);
+        try (final JsonReader jsonReader = new JsonReader(
+                     new StringReader(makeRecursiveJson(numLevels, false))))
         {
             assertInstanceOf(CreatorRecursive.class, jsonReader.read(CreatorRecursive.typeInfo()));
         }
@@ -416,7 +418,8 @@ public class JsonReaderTest
     @Test
     public void readRecursiveObjectUnlimited() throws IOException
     {
-        final int numLevels = (int)ReadLimits.DEFAULT_MAX_DEPTH;
+        // more levels than the shipped default allows
+        final int numLevels = 300;
         final ReadLimits readLimits = new ReadLimits();
         readLimits.setMaxDepth(ReadLimits.UNLIMITED);
         try (final JsonReader jsonReader = new JsonReader(
@@ -786,13 +789,19 @@ public class JsonReaderTest
 
     // JSON of a recursive object: a chain of the given number of nested objects, the innermost one with an
     // array
-    private static String makeRecursiveJson(int numLevels)
+    private static String makeRecursiveJson(int numNested)
+    {
+        return makeRecursiveJson(numNested, true);
+    }
+
+    // the chain needs numNested levels, one more with the empty array
+    private static String makeRecursiveJson(int numNested, boolean withEmptyArray)
     {
         final StringBuilder json = new StringBuilder();
-        for (int i = 0; i < numLevels; ++i)
+        for (int i = 0; i < numNested; ++i)
             json.append("{\"value\": ").append(i).append(", \"nested\": ");
-        json.append("{\"value\": ").append(numLevels).append(", \"children\": []}");
-        for (int i = 0; i < numLevels; ++i)
+        json.append("{\"value\": ").append(numNested).append(withEmptyArray ? ", \"children\": []}" : "}");
+        for (int i = 0; i < numNested; ++i)
             json.append("}");
         return json.toString();
     }

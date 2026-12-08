@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include "gtest/gtest.h"
 #include "test_object/std_allocator/CreatorBitmask.h"
 #include "test_object/std_allocator/CreatorEnum.h"
@@ -467,9 +469,11 @@ TEST(ZserioTreeCreatorTest, createRecursiveObject)
 
 TEST(ZserioTreeCreatorTest, createRecursiveObjectDefaultMaxDepth)
 {
+    // at most 300 levels, so that a runtime built without a depth limit does not create an endless chain
+    const size_t numLevels = static_cast<size_t>(std::min<uint64_t>(ReadLimits::DEFAULT_MAX_DEPTH, 300));
     ZserioTreeCreator creator(CreatorRecursive::typeInfo());
     creator.beginRoot();
-    createRecursiveLevels(creator, static_cast<size_t>(ReadLimits::DEFAULT_MAX_DEPTH));
+    createRecursiveLevels(creator, numLevels);
     IReflectablePtr reflectable = creator.endRoot();
     ASSERT_TRUE(reflectable);
 }
@@ -480,7 +484,8 @@ TEST(ZserioTreeCreatorTest, createRecursiveObjectUnlimited)
     readLimits.setMaxDepth(ReadLimits::UNLIMITED);
     ZserioTreeCreator creator(CreatorRecursive::typeInfo(), std::allocator<uint8_t>(), readLimits);
     creator.beginRoot();
-    createRecursiveLevels(creator, static_cast<size_t>(ReadLimits::DEFAULT_MAX_DEPTH) + 1);
+    // more levels than the shipped default allows
+    createRecursiveLevels(creator, 300);
     IReflectablePtr reflectable = creator.endRoot();
     ASSERT_TRUE(reflectable);
 }

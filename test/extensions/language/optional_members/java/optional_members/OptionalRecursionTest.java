@@ -231,7 +231,9 @@ public class OptionalRecursionTest
     @Test
     public void readDefaultMaxDepth()
     {
-        final Block block = createBlockChain((int)ReadLimits.DEFAULT_MAX_DEPTH);
+        // at most 300 levels, so that a runtime without a default depth limit does not build an endless chain
+        final int numLevels = (int)Math.min(ReadLimits.DEFAULT_MAX_DEPTH, 300);
+        final Block block = createBlockChain(numLevels);
         final BitBuffer bitBuffer = SerializeUtil.serialize(block);
         assertEquals(block, SerializeUtil.deserialize(Block.class, bitBuffer, (short)1));
     }
