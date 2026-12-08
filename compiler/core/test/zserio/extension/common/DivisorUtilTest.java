@@ -85,10 +85,11 @@ public class DivisorUtilTest
             @Override
             public void visitField(Field field)
             {
+                final TypeInstantiation fieldTypeInstantiation = field.getTypeInstantiation();
                 final TypeInstantiation typeInstantiation =
-                        (field.getTypeInstantiation() instanceof ArrayInstantiation)
-                        ? ((ArrayInstantiation)field.getTypeInstantiation()).getElementTypeInstantiation()
-                        : field.getTypeInstantiation();
+                        (fieldTypeInstantiation instanceof ArrayInstantiation)
+                        ? ((ArrayInstantiation)fieldTypeInstantiation).getElementTypeInstantiation()
+                        : fieldTypeInstantiation;
                 if (typeInstantiation instanceof ParameterizedTypeInstantiation)
                 {
                     final ParameterizedTypeInstantiation instantiation =
