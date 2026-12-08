@@ -1,4 +1,5 @@
 import os
+import sys
 import unittest
 
 from test_object.api import CreatorRecursive
@@ -230,6 +231,32 @@ class ReadLimitsTest(unittest.TestCase):
         with self.assertRaises(RecursionError):
             with ReadDepthGuard(reader):
                 raise RecursionError("maximum recursion depth exceeded")
+
+    def test_read_recursive_type_recursion_limit(self):
+        # a binary read which reaches the recursion limit of Python ends in PythonRuntimeException
+        old_recursion_limit = sys.getrecursionlimit()
+        try:
+            sys.setrecursionlimit(max(old_recursion_limit, 10000))
+            recursive = CreatorRecursive(0)
+            for value in range(1, 101):
+                recursive = CreatorRecursive(value, recursive, [])
+            bitbuffer = zserio.serialize(recursive)
+
+            read_limits = ReadLimits()
+            read_limits.set_max_depth(ReadLimits.UNLIMITED)
+            reader = BitStreamReader.from_bitbuffer(bitbuffer, read_limits=read_limits)
+            sys.setrecursionlimit(200)
+            with self.assertRaises(PythonRuntimeException) as context:
+                CreatorRecursive.from_reader(reader)
+        finally:
+            sys.setrecursionlimit(old_recursion_limit)
+
+        self.assertEqual(
+            "BitStreamReader: Python recursion limit reached while reading a recursive type!",
+            str(context.exception),
+        )
+        self.assertIsInstance(context.exception.__cause__, RecursionError)
+        self.assertEqual(0, reader.depth)
 
     def test_read_recursive_type_without_depth_methods(self):
         recursive = CreatorRecursive(1, CreatorRecursive(2, None, []), [])

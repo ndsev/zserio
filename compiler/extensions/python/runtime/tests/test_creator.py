@@ -144,9 +144,11 @@ class ZserioTreeCreatorTest(unittest.TestCase):
         old_recursion_limit = sys.getrecursionlimit()
         sys.setrecursionlimit(max(old_recursion_limit, 10000))
         try:
+            # at most 300 levels, so that a runtime without a default depth limit creates no endless chain
+            num_levels = min(readlimits.DEFAULT_MAX_DEPTH, 300)
             creator = ZserioTreeCreator(CreatorRecursive.type_info())
             creator.begin_root()
-            _create_recursive_levels(creator, readlimits.DEFAULT_MAX_DEPTH)
+            _create_recursive_levels(creator, num_levels)
             self.assertTrue(isinstance(creator.end_root(), CreatorRecursive))
         finally:
             sys.setrecursionlimit(old_recursion_limit)
@@ -156,7 +158,8 @@ class ZserioTreeCreatorTest(unittest.TestCase):
         read_limits.set_max_depth(ReadLimits.UNLIMITED)
         creator = ZserioTreeCreator(CreatorRecursive.type_info(), read_limits=read_limits)
         creator.begin_root()
-        _create_recursive_levels(creator, readlimits.DEFAULT_MAX_DEPTH + 1)
+        # more levels than the shipped default allows
+        _create_recursive_levels(creator, 300)
         self.assertTrue(isinstance(creator.end_root(), CreatorRecursive))
 
     def test_recursive_object_zero_max_depth(self):
