@@ -81,6 +81,7 @@ DEFAULT_MEMORY_LIMIT_FACTOR: typing.Final[int] = read_default(
 )
 """Default memory limit factor for the read buffer size (see :obj:`MEMORY_LIMIT_FACTOR_ENV`)."""
 
+
 def read_max_depth_default(env_name: str, builtin_value: int) -> int:
     """
     Reads the default maximum depth from an environment variable: the maximum number of levels, 0 included, or
