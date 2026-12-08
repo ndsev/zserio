@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include "gtest/gtest.h"
 #include "test_object/std_allocator/CreatorBitmask.h"
 #include "test_object/std_allocator/CreatorEnum.h"
@@ -19,16 +21,17 @@ namespace zserio
 namespace
 {
 
-// JSON of a recursive object: a chain of the given number of nested objects, the innermost one with an array
-std::string makeRecursiveJson(size_t numLevels)
+// JSON of a recursive object: a chain of the given number of nested objects, the innermost one with an empty
+// array when withEmptyArray is set; the chain needs numNested levels, one more with the empty array
+std::string makeRecursiveJson(size_t numNested, bool withEmptyArray = true)
 {
     std::string json;
-    for (size_t i = 0; i < numLevels; ++i)
+    for (size_t i = 0; i < numNested; ++i)
     {
         json += "{\"value\": " + std::to_string(i) + ", \"nested\": ";
     }
-    json += "{\"value\": " + std::to_string(numLevels) + ", \"children\": []}";
-    for (size_t i = 0; i < numLevels; ++i)
+    json += "{\"value\": " + std::to_string(numNested) + (withEmptyArray ? ", \"children\": []}" : "}");
+    for (size_t i = 0; i < numNested; ++i)
     {
         json += "}";
     }
@@ -612,8 +615,9 @@ TEST(JsonReaderTest, readRecursiveObject)
 
 TEST(JsonReaderTest, readRecursiveObjectDefaultMaxDepth)
 {
-    const size_t numLevels = static_cast<size_t>(ReadLimits::DEFAULT_MAX_DEPTH) - 1;
-    std::stringstream str(makeRecursiveJson(numLevels));
+    // at most 300 levels, so that a runtime built without a depth limit does not build an endless chain
+    const size_t numLevels = static_cast<size_t>(std::min<uint64_t>(ReadLimits::DEFAULT_MAX_DEPTH, 300));
+    std::stringstream str(makeRecursiveJson(numLevels, false));
     JsonReader jsonReader(str);
 
     auto reflectable = jsonReader.read(CreatorRecursive::typeInfo());
@@ -622,8 +626,8 @@ TEST(JsonReaderTest, readRecursiveObjectDefaultMaxDepth)
 
 TEST(JsonReaderTest, readRecursiveObjectUnlimited)
 {
-    const size_t numLevels = static_cast<size_t>(ReadLimits::DEFAULT_MAX_DEPTH);
-    std::stringstream str(makeRecursiveJson(numLevels));
+    // more levels than the shipped default allows
+    std::stringstream str(makeRecursiveJson(300));
     ReadLimits readLimits;
     readLimits.setMaxDepth(ReadLimits::UNLIMITED);
     JsonReader jsonReader(str, std::allocator<uint8_t>(), readLimits);
