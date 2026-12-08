@@ -263,9 +263,10 @@ and pubsub) as well:
 | `zserio.readMemoryLimitMin` | `67108864` | Minimum memory limit in bytes |
 | `zserio.readMemoryLimitFactor` | `1024` | Memory limit as a multiple of the read buffer size |
 
-A value of 0 removes its part of the limit; when both values are 0, the memory limit is switched off. A value
-which is not a non-negative integer is ignored. This differs from `setMemoryLimit()`, where 0 is a limit of 0
-bytes and only `ReadLimits.UNLIMITED` switches the limit off.
+The default limit is the larger of the minimum and of the factor times the size of the read buffer, so a value
+of 0 makes its part zero and both values 0 give a limit of 0 bytes. A value of -1 in either property switches
+the memory limit off (`ReadLimits.UNLIMITED`). A value which is not one of them is ignored and the built-in
+default applies.
 
 Please note that the limit bounds how far reading can grow; it is not a budget of the memory really used. The
 24 bytes per object element are a floor, not a bound: a real object, its fields and the objects it holds take
