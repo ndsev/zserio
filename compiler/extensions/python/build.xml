@@ -217,6 +217,7 @@ Command hints to reformat source manually using clang-format tool (in case of fo
             <classpath>
                 <pathelement path="${3rdparty.junit.jar_file}"/>
                 <pathelement path="${zserio_python.jar_file}"/>
+                <pathelement path="${zserio_core.jar_file}"/>
             </classpath>
         </javac>
     </target>
@@ -267,6 +268,7 @@ Command hints to reformat source manually using clang-format tool (in case of fo
             <classpath>
                 <pathelement path="${3rdparty.junit.jar_file}"/>
                 <pathelement path="${zserio_python.jar_file}"/>
+                <pathelement path="${zserio_core.jar_file}"/>
                 <pathelement path="${zserio_python.test.classes_dir}"/>
             </classpath>
             <arg line="--disable-banner"/>
