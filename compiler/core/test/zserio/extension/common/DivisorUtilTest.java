@@ -38,7 +38,6 @@ import zserio.ast.ZserioAstTemplator;
 import zserio.ast.ZserioAstTypeResolver;
 import zserio.ast.ZserioAstWalker;
 import zserio.ast.ZserioParseTreeChecker;
-import zserio.tools.InputFileManager;
 import zserio.tools.WarningsConfig;
 
 public class DivisorUtilTest
@@ -59,9 +58,8 @@ public class DivisorUtilTest
         new ZserioParseTreeChecker(warningsConfig, false).visit(tree);
 
         // the default package needs no input file manager
-        final InputFileManager inputFileManager = null;
         final ZserioAstBuilder astBuilder =
-                new ZserioAstBuilder(new ArrayList<String>(), "divisions.zs", inputFileManager, warningsConfig);
+                new ZserioAstBuilder(new ArrayList<String>(), "divisions.zs", null, warningsConfig);
         astBuilder.visit(tree, tokenStream);
         final Root root = astBuilder.getAst();
 
