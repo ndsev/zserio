@@ -1019,7 +1019,8 @@ public class ByteArrayBitStreamReaderTest
         readLimits.setMaxDepth(ReadLimits.UNLIMITED);
         try (final BitStreamReader reader = new ByteArrayBitStreamReader(new byte[16], 16, readLimits))
         {
-            final long numLevels = ReadLimits.DEFAULT_MAX_DEPTH + 1;
+            // more levels than the shipped default allows
+            final long numLevels = 300;
             for (long i = 0; i < numLevels; ++i)
                 reader.enterRecursiveRead();
             assertEquals(numLevels, reader.getDepth());
