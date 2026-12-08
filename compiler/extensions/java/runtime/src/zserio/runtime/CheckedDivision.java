@@ -5,8 +5,8 @@ import java.math.BigInteger;
 /**
  * Checked integer division and modulo used by the generated code.
  * <p>
- * Generated expressions which divide by, or take the modulo by, an integer value which is not a constant call
- * these methods instead of the plain operators. A divisor of zero throws ZserioError instead of
+ * Generated integer divisions and modulos which can divide by a value from the data call these methods instead
+ * of the plain operators. A divisor of zero throws ZserioError instead of
  * ArithmeticException. All other results are the same as the results of the plain operators.</p>
  */
 public final class CheckedDivision
