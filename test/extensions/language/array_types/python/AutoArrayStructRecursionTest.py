@@ -57,7 +57,17 @@ class AutoArrayStructRecursionTest(ArrayTypes.TestCase):
         )
 
     def testReadDefaultMaxDepth(self):
-        obj = self._createChain(zserio.readlimits.DEFAULT_MAX_DEPTH - 1)
+        # at most 300 levels, so that a runtime without a default depth limit builds no endless chain
+        numLevels = min(zserio.readlimits.DEFAULT_MAX_DEPTH, 300)
+        if numLevels == 0:
+            # a default of 0 levels allows no array of the type, not even an empty one
+            bitBuffer = zserio.serialize(self._createChain(0))
+            with self.assertRaises(zserio.PythonRuntimeException):
+                zserio.deserialize(self.api.AutoArrayRecursion, bitBuffer)
+            return
+
+        # the empty array of the last object is a level as well
+        obj = self._createChain(numLevels - 1)
         with raisedRecursionLimit():
             bitBuffer = zserio.serialize(obj)
             self.assertEqual(obj, zserio.deserialize(self.api.AutoArrayRecursion, bitBuffer))
