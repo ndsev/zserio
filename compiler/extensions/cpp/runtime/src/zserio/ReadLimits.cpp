@@ -19,6 +19,16 @@
 namespace zserio
 {
 
+namespace
+{
+
+// -1 is signed, the definition is converted explicitly so that no sign conversion is left to the compiler; the
+// constant is evaluated at compile time, so that the default is set before any static initialization uses it
+constexpr uint64_t DEFAULT_MAX_DEPTH_VALUE =
+        detail::calcDefaultMaxDepth(static_cast<int64_t>(ZSERIO_READ_MAX_DEPTH), ReadLimits::BUILTIN_MAX_DEPTH);
+
+} // namespace
+
 // definition is needed for odr-use before C++17, where static constexpr data members are not inline yet
 #if __cplusplus < 201703L
 constexpr uint64_t ReadLimits::UNLIMITED;
@@ -27,8 +37,6 @@ constexpr uint64_t ReadLimits::BUILTIN_MAX_DEPTH;
 
 const uint64_t ReadLimits::DEFAULT_MEMORY_LIMIT_MIN = ZSERIO_READ_MEMORY_LIMIT_MIN;
 const uint64_t ReadLimits::DEFAULT_MEMORY_LIMIT_FACTOR = ZSERIO_READ_MEMORY_LIMIT_FACTOR;
-// -1 is signed, the definition is converted explicitly so that no sign conversion is left to the compiler
-const uint64_t ReadLimits::DEFAULT_MAX_DEPTH =
-        detail::calcDefaultMaxDepth(static_cast<int64_t>(ZSERIO_READ_MAX_DEPTH), ReadLimits::BUILTIN_MAX_DEPTH);
+const uint64_t ReadLimits::DEFAULT_MAX_DEPTH = DEFAULT_MAX_DEPTH_VALUE;
 
 } // namespace zserio
