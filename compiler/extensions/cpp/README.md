@@ -499,9 +499,10 @@ defaults apply to readers which the generated code creates itself (SQLite tables
 | `ZSERIO_READ_MEMORY_LIMIT_MIN` | `64 * 1024 * 1024` | Minimum memory limit in bytes |
 | `ZSERIO_READ_MEMORY_LIMIT_FACTOR` | `1024` | Memory limit as a multiple of the read buffer size |
 
-A value of 0 removes its part of the limit; when both values are 0, the memory limit is switched off. This
-differs from `setMemoryLimit()`, where 0 is a limit of 0 bytes and only `zserio::ReadLimits::UNLIMITED`
-switches the limit off.
+The default limit is the larger of the minimum and of the factor times the size of the read buffer, so a value
+of 0 makes its part zero and both values 0 give a limit of 0 bytes. A value of -1 in either definition switches
+the memory limit off (`zserio::ReadLimits::UNLIMITED`). Any other negative value is ignored and the built-in
+default applies.
 
 Please note that the limit bounds how far reading can grow; it is not a budget of the memory really used. The
 charged amount is an estimate: only the size of an element itself (`sizeof`) is charged, so elements which own

@@ -4,9 +4,9 @@ The module implements limits which bound the memory a single reader can create w
 The default limits are module constants, read once from the environment when this module is imported:
 the larger of :obj:`DEFAULT_MEMORY_LIMIT_MIN` and :obj:`DEFAULT_MEMORY_LIMIT_FACTOR` times the size of the read
 buffer. They are set by the environment variables ``ZSERIO_READ_MEMORY_LIMIT_MIN`` (minimum memory limit in
-bytes) and ``ZSERIO_READ_MEMORY_LIMIT_FACTOR`` (multiple of the read buffer size). A value of 0 removes its part
-of the limit, when both values are 0, the memory limit is switched off. A value which is not a non-negative
-integer is ignored.
+bytes) and ``ZSERIO_READ_MEMORY_LIMIT_FACTOR`` (multiple of the read buffer size). A value of 0 makes its part
+zero, so both values 0 give a limit of 0 bytes. A value of -1 in either variable switches the memory limit off.
+A value which is not one of them is ignored.
 """
 
 import os
@@ -38,12 +38,12 @@ BUILTIN_MEMORY_LIMIT_FACTOR: typing.Final[int] = 1024
 
 def read_default(env_name: str, builtin_value: int) -> int:
     """
-    Reads a default value from an environment variable.
+    Reads the default value of a part of the memory limit from an environment variable: the value of the part,
+    0 included, or -1 for no limit.
 
     :param env_name: Name of the environment variable.
-    :param builtin_value: Value to use when the variable is not set or is not a non-negative integer
-                          within UNLIMITED.
-    :returns: Default value.
+    :param builtin_value: Value to use when the variable is not set or has another value.
+    :returns: Default value, UNLIMITED for -1.
     """
 
     value = os.environ.get(env_name)
@@ -55,6 +55,9 @@ def read_default(env_name: str, builtin_value: int) -> int:
     except ValueError:
         return builtin_value
 
+    if parsed_value == -1:
+        return _UNLIMITED
+
     if parsed_value < 0 or parsed_value > _UNLIMITED:
         return builtin_value
 
@@ -62,12 +65,14 @@ def read_default(env_name: str, builtin_value: int) -> int:
 
 
 DEFAULT_MEMORY_LIMIT_MIN: typing.Final[int] = read_default(MEMORY_LIMIT_MIN_ENV, BUILTIN_MEMORY_LIMIT_MIN)
-"""Default minimum memory limit in bytes (see :obj:`MEMORY_LIMIT_MIN_ENV`)."""
+"""Default minimum memory limit in bytes, UNLIMITED for -1 (see :obj:`MEMORY_LIMIT_MIN_ENV`)."""
 
 DEFAULT_MEMORY_LIMIT_FACTOR: typing.Final[int] = read_default(
     MEMORY_LIMIT_FACTOR_ENV, BUILTIN_MEMORY_LIMIT_FACTOR
 )
-"""Default memory limit factor for the read buffer size (see :obj:`MEMORY_LIMIT_FACTOR_ENV`)."""
+"""
+Default memory limit factor for the read buffer size, UNLIMITED for -1 (see :obj:`MEMORY_LIMIT_FACTOR_ENV`).
+"""
 
 
 def calc_memory_limit(memory_limit_min: int, memory_limit_factor: int, buffer_byte_size: int) -> int:
@@ -75,13 +80,14 @@ def calc_memory_limit(memory_limit_min: int, memory_limit_factor: int, buffer_by
     Calculates the memory limit as the larger of the minimum limit and of the factor multiplied by the size of
     the read buffer. The result saturates at UNLIMITED.
 
-    :param memory_limit_min: Minimum memory limit in bytes, 0 removes this part of the limit.
-    :param memory_limit_factor: Factor to multiply the buffer size with, 0 removes this part of the limit.
+    :param memory_limit_min: Minimum memory limit in bytes, UNLIMITED for no limit.
+    :param memory_limit_factor: Factor to multiply the buffer size with, UNLIMITED for no limit.
     :param buffer_byte_size: Size of the read buffer in bytes.
-    :returns: Memory limit in bytes, UNLIMITED when both parts are 0.
+    :returns: Memory limit in bytes, UNLIMITED when either part is UNLIMITED.
     """
 
-    if memory_limit_min == 0 and memory_limit_factor == 0:
+    # checked separately, as a factor without limit must not depend on the buffer size, which can be 0
+    if memory_limit_factor == _UNLIMITED:
         return _UNLIMITED
 
     relative_limit = min(buffer_byte_size * memory_limit_factor, _UNLIMITED)
