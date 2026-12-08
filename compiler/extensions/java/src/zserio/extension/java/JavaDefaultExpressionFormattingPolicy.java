@@ -518,12 +518,13 @@ public abstract class JavaDefaultExpressionFormattingPolicy extends DefaultExpre
 
     private static boolean needsCheckedDivision(Expression expr)
     {
-        // integer division and modulo by zero throw ArithmeticException in Java, so only a constant divisor
-        // which is not zero keeps the plain operator, floating point division is not checked
+        // integer division and modulo by zero throw ArithmeticException in Java, so only an expression which
+        // reads no data or a known divisor which is not zero keeps the plain operator, floating point division
+        // is not checked
         if (expr.getExprType() != ExpressionType.INTEGER)
             return false;
 
-        return !DivisorUtil.isNonZeroConstant(expr.op2(), false);
+        return !DivisorUtil.keepsPlainOperator(expr, false);
     }
 
     private String getAccessPrefix(ZserioType owner)

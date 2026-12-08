@@ -441,12 +441,12 @@ public class CppExpressionFormattingPolicy extends DefaultExpressionFormattingPo
     private static boolean needsCheckedDivision(Expression expr)
     {
         // integer division and modulo by zero and the signed division and modulo of the most negative value
-        // by minus one are undefined in C++, so only a constant divisor which is neither zero nor minus one
-        // keeps the plain operator, floating point division is not checked
+        // by minus one are undefined in C++, so only an expression which reads no data or a known divisor
+        // which is neither zero nor minus one keeps the plain operator, floating point division is not checked
         if (expr.getExprType() != Expression.ExpressionType.INTEGER)
             return false;
 
-        return !DivisorUtil.isNonZeroConstant(expr.op2(), true);
+        return !DivisorUtil.keepsPlainOperator(expr, true);
     }
 
     private String getMinIntWorkaround(boolean isNegative, BigInteger literalValue)

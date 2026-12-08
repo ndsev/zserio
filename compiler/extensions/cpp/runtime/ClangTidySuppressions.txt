@@ -8,8 +8,13 @@ bugprone-signed-char-misuse:src/zserio/DeltaContext.h:342
 bugprone-signed-char-misuse:src/zserio/DeltaContext.h:369
 
 # The checked division converts both operands to the type of the result, as the plain operator does, so
-# a 'signed char' operand is intentionally converted to 'int'.
-bugprone-signed-char-misuse:src/zserio/CheckedDivision.h
+# a 'signed char' operand is intentionally converted to 'int'. Its test compares with the same conversion.
+bugprone-signed-char-misuse:src/zserio/CheckedDivision.h:87
+bugprone-signed-char-misuse:src/zserio/CheckedDivision.h:88
+bugprone-signed-char-misuse:src/zserio/CheckedDivision.h:121
+bugprone-signed-char-misuse:src/zserio/CheckedDivision.h:122
+bugprone-signed-char-misuse:test/zserio/CheckedDivisionTest.cpp:27
+bugprone-signed-char-misuse:test/zserio/CheckedDivisionTest.cpp:28
 
 # This is necessary for implementation of low level implementation of Span and StringView to mimic standard
 # C++17 'std::span' and 'std::string_view' abstractions.
@@ -29,9 +34,9 @@ cppcoreguidelines-avoid-non-const-global-variables:src/zserio/pmr/MemoryResource
 cppcoreguidelines-macro-usage:src/zserio/CppRuntimeVersion.h:8
 
 # These must be preprocessor defines to set the default read limits when the runtime library is built.
-cppcoreguidelines-macro-usage:src/zserio/ReadLimits.cpp:7
-cppcoreguidelines-macro-usage:src/zserio/ReadLimits.cpp:11
-cppcoreguidelines-macro-usage:src/zserio/ReadLimits.cpp:16
+cppcoreguidelines-macro-usage:src/zserio/ReadLimits.cpp:8
+cppcoreguidelines-macro-usage:src/zserio/ReadLimits.cpp:12
+cppcoreguidelines-macro-usage:src/zserio/ReadLimits.cpp:17
 
 # The test sets the same defines outside of the runtime library to show that they do not change the defaults.
 cppcoreguidelines-macro-usage:test/zserio/ReadLimitsDefinitionsTest.cpp:3

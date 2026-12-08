@@ -8,8 +8,8 @@
  * \file
  * Checked integer division and modulo used by the generated code.
  *
- * Generated expressions which divide by, or take the modulo by, an integer value which is not a constant call
- * these functions instead of the plain operators. A divisor of zero and a signed division or modulo of the
+ * Generated integer divisions and modulos which can divide by a value from the data call these functions
+ * instead of the plain operators. A divisor of zero and a signed division or modulo of the
  * most negative value by minus one throw CppRuntimeException instead of the undefined behaviour of the plain
  * operators. All other results are the same as the results of the plain operators.
  */

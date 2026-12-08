@@ -325,10 +325,10 @@ services and pubsub) as well:
 | `ZSERIO_READ_MEMORY_LIMIT_FACTOR` | `1024` | Memory limit as a multiple of the read buffer size |
 | `ZSERIO_READ_MAX_DEPTH` | `256` | Maximum nesting depth of recursive types |
 
-A value of 0 removes its part of the memory limit; when both memory values are 0, the memory limit is switched
-off. This differs from `set_memory_limit()`, where 0 is a limit of 0 bytes and only
-`zserio.ReadLimits.UNLIMITED` switches the limit off. A memory value which is not a non-negative integer is
-ignored.
+The default limit is the larger of the minimum and of the factor times the size of the read buffer, so a value
+of 0 makes its part zero and both values 0 give a limit of 0 bytes. A value of -1 in either variable switches
+the memory limit off (`zserio.ReadLimits.UNLIMITED`). A value which is not one of them is ignored and the
+built-in default applies.
 
 `ZSERIO_READ_MAX_DEPTH` is the maximum number of levels; 0 is a limit of 0 levels, which allows no recursive
 field to be read, and -1 switches the depth limit off. Any other value is ignored and the built-in default of
@@ -358,9 +358,25 @@ maximum depth of the `zserio.ReadLimits` it is given; it does not apply the memo
 
 Expressions of a schema can divide by, or take the modulo by, values which are read from the data, for example
 in array lengths, conditions of optional fields, constraints, parameters and lengths of dynamic bit fields.
-Where the divisor is neither an integer constant other than zero, nor a divisor which consists only of literals
-and constants and whose range excludes zero, nor a floating point literal other than zero, the generated code
-calls `zserio.checkeddivision.checked_divide()` or `zserio.checkeddivision.checked_modulo()` instead of
-the plain operator. A divisor of zero raises `zserio.PythonRuntimeException` with the message "Division by zero
-in an expression!" or "Modulo by zero in an expression!" instead of `ZeroDivisionError`, for integer and
-floating point values. All other results are the same as the results of the plain operators.
+Where such a division or modulo can divide by a value from the data, the generated code calls
+`zserio.checkeddivision.checked_divide()` or `zserio.checkeddivision.checked_modulo()` instead of the plain
+operator. A divisor of zero raises `zserio.PythonRuntimeException` with the message "Division by zero in an
+expression!" or "Modulo by zero in an expression!" instead of `ZeroDivisionError`, for integer and floating
+point values. All other results are the same as the results of the plain operators.
+
+A division or modulo keeps the plain operator when
+
+- neither operand reads data, so it contains no field, parameter, function call or array index, for example
+  `TOTAL / (FLAG ? 2 : 4)`, or
+- the divisor is a single literal, a single constant, or `valueof` of a single enumeration item or bitmask
+  value, whose value is not zero, for example `value / 4` or `value / ITEM_SIZE`.
+
+Every other division or modulo is checked, also when its divisor consists only of constants and its dividend
+reads data, for example `value / (FLAG ? 2 : 4)` or `value / -2`.
+
+As before this version, an integer division is computed in floating point and truncated to an integer, so for
+large values its result can differ from exact integer division and from C++ and Java, and `%` follows Python's
+sign rule, where the result has the sign of the divisor.
+
+The three languages treat the most negative value of a signed type divided by minus one differently: C++ throws
+an exception, Java wraps around to the most negative value, and Python computes the exact result.

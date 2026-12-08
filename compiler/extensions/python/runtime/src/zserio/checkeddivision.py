@@ -1,8 +1,8 @@
 """
 The module implements checked division and modulo used by the generated code.
 
-Generated expressions which divide by, or take the modulo by, a value which is not an integer constant call
-these functions instead of the plain operators. A divisor of zero raises PythonRuntimeException instead of
+Generated divisions and modulos which can divide by a value from the data call these functions instead of the
+plain operators. A divisor of zero raises PythonRuntimeException instead of
 ZeroDivisionError. All other results are the same as the results of the plain operators.
 """
 

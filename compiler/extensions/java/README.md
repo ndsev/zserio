@@ -294,9 +294,10 @@ and pubsub) as well:
 | `zserio.readMemoryLimitFactor` | `1024` | Memory limit as a multiple of the read buffer size |
 | `zserio.readMaxDepth` | `256` | Maximum nesting depth of recursive types |
 
-A value of 0 removes its part of the memory limit; when both memory values are 0, the memory limit is switched
-off. This differs from `setMemoryLimit()`, where 0 is a limit of 0 bytes and only `ReadLimits.UNLIMITED`
-switches the limit off. A memory value which is not a non-negative integer is ignored.
+The default limit is the larger of the minimum and of the factor times the size of the read buffer, so a value
+of 0 makes its part zero and both values 0 give a limit of 0 bytes. A value of -1 in either property switches
+the memory limit off (`ReadLimits.UNLIMITED`). A value which is not one of them is ignored and the built-in
+default applies.
 
 `zserio.readMaxDepth` is the maximum number of levels; 0 is a limit of 0 levels, which allows no recursive field
 to be read, and -1 switches the depth limit off. Any other value is ignored and the built-in default of 256
@@ -331,15 +332,30 @@ JIT compiler, measured with Java 11 on arm64. These figures hold for small types
 
 Expressions of a schema can divide by, or take the modulo by, values which are read from the data, for example
 in array lengths, conditions of optional fields, constraints, parameters and lengths of dynamic bit fields.
-Where the divisor of an integer division or modulo is not a constant, the generated code calls
+Where such an integer division or modulo can divide by a value from the data, the generated code calls
 `zserio.runtime.CheckedDivision.checkedDivide()` or `zserio.runtime.CheckedDivision.checkedModulo()` instead of
 the plain operator. A divisor of zero throws `zserio.runtime.ZserioError` with the message "Division by zero in
-an expression!" or "Modulo by zero in an expression!" instead of `ArithmeticException`. A modulo of `uint64`
-values, which the generated code calculates by `BigInteger.mod()`, throws `zserio.runtime.ZserioError` with the
-message "Modulo by a negative value in an expression!" when the divisor is negative. All other results are the
-same as the results of the plain operators; a signed division of the most negative value by minus one wraps
-around as before.
+an expression!" or "Modulo by zero in an expression!" instead of `ArithmeticException`. A modulo whose
+expression needs `BigInteger`, because it involves `uint64`, `varuint` or `bit<64>` values, is calculated by
+`BigInteger.mod()`; when its divisor is negative, for example a signed field, it throws
+`zserio.runtime.ZserioError` with the message "Modulo by a negative value in an expression!" instead of
+`ArithmeticException`. All other results are the same as the results of the plain operators.
 
-A division or modulo by a constant other than zero keeps the plain operator, and so does a divisor which
-consists only of literals and constants and whose range excludes zero, for example `TOTAL / (FLAG ? 2 : 4)`.
-Such divisors stay usable in constants and `case` labels. Floating point division is not checked.
+A division or modulo keeps the plain operator when
+
+- neither operand reads data, so it contains no field, parameter, function call or array index; such an
+  expression stays a constant expression in constants and `case` labels, for example `TOTAL / (FLAG ? 2 : 4)`,
+  or
+- the divisor is a single literal, a single constant, or `valueof` of a single enumeration item or bitmask
+  value, whose value is not zero, for example `value / 4` or `value / ITEM_SIZE`.
+
+Every other integer division or modulo is checked, also when its divisor consists only of constants and its
+dividend reads data, for example `value / (FLAG ? 2 : 4)` or `value / -2`. Floating point division is not
+checked.
+
+The three languages treat the most negative value of a signed type divided by minus one differently: C++ throws
+an exception, Java wraps around to the most negative value and its modulo gives 0, as before, and Python
+computes the exact result.
+
+With `-withTypeInfoCode`, the selector expression of a choice in the type information shows the checked call
+where the generated code calls it.

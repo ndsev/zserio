@@ -33,10 +33,16 @@ public class ReadLimitsTest
             System.setProperty(property, "1000");
             assertEquals(1000, ReadLimits.readDefault(property, 5));
 
+            // 0 is a value
             System.setProperty(property, " 0 ");
             assertEquals(0, ReadLimits.readDefault(property, 5));
 
+            // -1 switches the limit off
             System.setProperty(property, "-1");
+            assertEquals(ReadLimits.UNLIMITED, ReadLimits.readDefault(property, 5));
+
+            // any other value is ignored
+            System.setProperty(property, "-2");
             assertEquals(5, ReadLimits.readDefault(property, 5));
 
             System.setProperty(property, "64MiB");
@@ -49,35 +55,101 @@ public class ReadLimitsTest
     }
 
     @Test
-    public void readMaxDepthDefault()
+    public void memoryLimitMinProperty()
     {
-        final String property = "zserio.test.readMaxDepthProperty";
+        // the factor keeps its built-in default, the buffer of 1 KiB gives 1 MiB by the factor
+        final long bufferByteSize = 1024;
+        final long byFactor = ReadLimits.BUILTIN_MEMORY_LIMIT_FACTOR * bufferByteSize;
+        final String property = ReadLimits.MEMORY_LIMIT_MIN_PROPERTY;
+        final String savedValue = System.getProperty(property);
         try
         {
+            // not set
             System.clearProperty(property);
-            assertEquals(5, ReadLimits.readMaxDepthDefault(property, 5));
+            assertEquals(ReadLimits.BUILTIN_MEMORY_LIMIT_MIN, defaultMemoryLimit(bufferByteSize));
 
-            System.setProperty(property, "1000");
-            assertEquals(1000, ReadLimits.readMaxDepthDefault(property, 5));
-
-            // 0 is a limit of 0 levels
-            System.setProperty(property, " 0 ");
-            assertEquals(0, ReadLimits.readMaxDepthDefault(property, 5));
-
-            // -1 switches the limit off
+            // -1 switches the memory limit off
             System.setProperty(property, "-1");
-            assertEquals(ReadLimits.UNLIMITED, ReadLimits.readMaxDepthDefault(property, 5));
+            assertEquals(ReadLimits.UNLIMITED, defaultMemoryLimit(bufferByteSize));
 
-            // any other value is ignored
+            // 0 makes the minimum zero
+            System.setProperty(property, "0");
+            assertEquals(byFactor, defaultMemoryLimit(bufferByteSize));
+            assertEquals(0, defaultMemoryLimit(0));
+
+            // another negative value is ignored
             System.setProperty(property, "-2");
-            assertEquals(5, ReadLimits.readMaxDepthDefault(property, 5));
+            assertEquals(ReadLimits.BUILTIN_MEMORY_LIMIT_MIN, defaultMemoryLimit(bufferByteSize));
 
-            System.setProperty(property, "256 levels");
-            assertEquals(5, ReadLimits.readMaxDepthDefault(property, 5));
+            // a positive value is the minimum
+            System.setProperty(property, "2097152");
+            assertEquals(2097152, defaultMemoryLimit(bufferByteSize));
+            System.setProperty(property, "1000");
+            assertEquals(byFactor, defaultMemoryLimit(bufferByteSize));
         }
         finally
         {
+            restoreProperty(property, savedValue);
+        }
+    }
+
+    @Test
+    public void memoryLimitFactorProperty()
+    {
+        // the minimum keeps its built-in default, the buffer of 1 MiB gives more by the factor
+        final long bufferByteSize = 1024 * 1024;
+        final String property = ReadLimits.MEMORY_LIMIT_FACTOR_PROPERTY;
+        final String savedValue = System.getProperty(property);
+        try
+        {
+            // not set
             System.clearProperty(property);
+            assertEquals(ReadLimits.BUILTIN_MEMORY_LIMIT_FACTOR * bufferByteSize,
+                    defaultMemoryLimit(bufferByteSize));
+
+            // -1 switches the memory limit off, also for an empty buffer
+            System.setProperty(property, "-1");
+            assertEquals(ReadLimits.UNLIMITED, defaultMemoryLimit(bufferByteSize));
+            assertEquals(ReadLimits.UNLIMITED, defaultMemoryLimit(0));
+
+            // 0 makes the factor zero
+            System.setProperty(property, "0");
+            assertEquals(ReadLimits.BUILTIN_MEMORY_LIMIT_MIN, defaultMemoryLimit(bufferByteSize));
+
+            // another negative value is ignored
+            System.setProperty(property, "-2");
+            assertEquals(ReadLimits.BUILTIN_MEMORY_LIMIT_FACTOR * bufferByteSize,
+                    defaultMemoryLimit(bufferByteSize));
+
+            // a positive value is the factor
+            System.setProperty(property, "100");
+            assertEquals(100 * bufferByteSize, defaultMemoryLimit(bufferByteSize));
+            System.setProperty(property, "10");
+            assertEquals(ReadLimits.BUILTIN_MEMORY_LIMIT_MIN, defaultMemoryLimit(bufferByteSize));
+        }
+        finally
+        {
+            restoreProperty(property, savedValue);
+        }
+    }
+
+    @Test
+    public void memoryLimitPropertiesBothZero()
+    {
+        final String savedMin = System.getProperty(ReadLimits.MEMORY_LIMIT_MIN_PROPERTY);
+        final String savedFactor = System.getProperty(ReadLimits.MEMORY_LIMIT_FACTOR_PROPERTY);
+        try
+        {
+            // both 0 give a limit of 0 bytes
+            System.setProperty(ReadLimits.MEMORY_LIMIT_MIN_PROPERTY, "0");
+            System.setProperty(ReadLimits.MEMORY_LIMIT_FACTOR_PROPERTY, "0");
+            assertEquals(0, defaultMemoryLimit(0));
+            assertEquals(0, defaultMemoryLimit(1024 * 1024));
+        }
+        finally
+        {
+            restoreProperty(ReadLimits.MEMORY_LIMIT_MIN_PROPERTY, savedMin);
+            restoreProperty(ReadLimits.MEMORY_LIMIT_FACTOR_PROPERTY, savedFactor);
         }
     }
 
@@ -161,13 +233,38 @@ public class ReadLimitsTest
         assertEquals(0, ReadLimits.calcMemoryLimit(0, 10, 0));
         assertEquals(10240, ReadLimits.calcMemoryLimit(0, 10, 1024));
 
-        // switched off
-        assertEquals(ReadLimits.UNLIMITED, ReadLimits.calcMemoryLimit(0, 0, 0));
-        assertEquals(ReadLimits.UNLIMITED, ReadLimits.calcMemoryLimit(0, 0, 1024));
+        // both parts 0 give a limit of 0 bytes
+        assertEquals(0, ReadLimits.calcMemoryLimit(0, 0, 0));
+        assertEquals(0, ReadLimits.calcMemoryLimit(0, 0, 1024));
+
+        // either part without limit switches the limit off
+        assertEquals(ReadLimits.UNLIMITED, ReadLimits.calcMemoryLimit(ReadLimits.UNLIMITED, 0, 0));
+        assertEquals(ReadLimits.UNLIMITED, ReadLimits.calcMemoryLimit(ReadLimits.UNLIMITED, 10, 1024));
+        assertEquals(ReadLimits.UNLIMITED, ReadLimits.calcMemoryLimit(0, ReadLimits.UNLIMITED, 0));
+        assertEquals(ReadLimits.UNLIMITED, ReadLimits.calcMemoryLimit(100, ReadLimits.UNLIMITED, 1024));
 
         // saturation
         assertEquals(ReadLimits.UNLIMITED, ReadLimits.calcMemoryLimit(0, Long.MAX_VALUE, 2));
         assertEquals(ReadLimits.UNLIMITED, ReadLimits.calcMemoryLimit(0, 2, Long.MAX_VALUE));
         assertEquals(Long.MAX_VALUE, ReadLimits.calcMemoryLimit(0, 1, Long.MAX_VALUE));
+    }
+
+    // the default memory limit which the system properties give when they are read
+    private static long defaultMemoryLimit(long bufferByteSize)
+    {
+        return ReadLimits.calcMemoryLimit(
+                ReadLimits.readDefault(
+                        ReadLimits.MEMORY_LIMIT_MIN_PROPERTY, ReadLimits.BUILTIN_MEMORY_LIMIT_MIN),
+                ReadLimits.readDefault(
+                        ReadLimits.MEMORY_LIMIT_FACTOR_PROPERTY, ReadLimits.BUILTIN_MEMORY_LIMIT_FACTOR),
+                bufferByteSize);
+    }
+
+    private static void restoreProperty(String property, String savedValue)
+    {
+        if (savedValue == null)
+            System.clearProperty(property);
+        else
+            System.setProperty(property, savedValue);
     }
 }
