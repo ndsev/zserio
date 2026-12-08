@@ -274,10 +274,11 @@ services and pubsub) as well:
 | `ZSERIO_READ_MEMORY_LIMIT_MIN` | `67108864` | Minimum memory limit in bytes |
 | `ZSERIO_READ_MEMORY_LIMIT_FACTOR` | `1024` | Memory limit as a multiple of the read buffer size |
 
-A value of 0 removes its part of the limit; when both values are 0, the memory limit is switched off. A value
-which is not a non-negative integer is ignored. This differs from `set_memory_limit()`, where 0 is a limit of 0
-bytes and only `zserio.ReadLimits.UNLIMITED` switches the limit off. The defaults read from the environment are
-the constants `zserio.readlimits.DEFAULT_MEMORY_LIMIT_MIN` and `zserio.readlimits.DEFAULT_MEMORY_LIMIT_FACTOR`.
+The default limit is the larger of the minimum and of the factor times the size of the read buffer, so a value
+of 0 makes its part zero and both values 0 give a limit of 0 bytes. A value of -1 in either variable switches
+the memory limit off (`zserio.ReadLimits.UNLIMITED`). A value which is not one of them is ignored and the
+built-in default applies. The defaults read from the environment are the constants
+`zserio.readlimits.DEFAULT_MEMORY_LIMIT_MIN` and `zserio.readlimits.DEFAULT_MEMORY_LIMIT_FACTOR`.
 
 Please note that the limit bounds how far reading can grow; it is not a budget of the memory really used. The
 24 bytes per element are a floor, not a bound: a real Python object, its attributes and the objects it holds
