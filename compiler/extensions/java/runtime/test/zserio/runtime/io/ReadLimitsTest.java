@@ -49,6 +49,39 @@ public class ReadLimitsTest
     }
 
     @Test
+    public void readMaxDepthDefault()
+    {
+        final String property = "zserio.test.readMaxDepthProperty";
+        try
+        {
+            System.clearProperty(property);
+            assertEquals(5, ReadLimits.readMaxDepthDefault(property, 5));
+
+            System.setProperty(property, "1000");
+            assertEquals(1000, ReadLimits.readMaxDepthDefault(property, 5));
+
+            // 0 is a limit of 0 levels
+            System.setProperty(property, " 0 ");
+            assertEquals(0, ReadLimits.readMaxDepthDefault(property, 5));
+
+            // -1 switches the limit off
+            System.setProperty(property, "-1");
+            assertEquals(ReadLimits.UNLIMITED, ReadLimits.readMaxDepthDefault(property, 5));
+
+            // any other value is ignored
+            System.setProperty(property, "-2");
+            assertEquals(5, ReadLimits.readMaxDepthDefault(property, 5));
+
+            System.setProperty(property, "256 levels");
+            assertEquals(5, ReadLimits.readMaxDepthDefault(property, 5));
+        }
+        finally
+        {
+            System.clearProperty(property);
+        }
+    }
+
+    @Test
     public void defaultMemoryLimit()
     {
         final ReadLimits readLimits = new ReadLimits();

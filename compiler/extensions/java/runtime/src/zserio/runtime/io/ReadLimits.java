@@ -28,10 +28,9 @@ package zserio.runtime.io;
  * and leaves it when that read ends. Such a field is an optional field, which counts when it is present, or an
  * array, which counts also when it is empty. A read which would exceed the maximum depth throws IOException.
  * By default, the maximum depth is 256 levels. This default can be set for the whole process by the system
- * property {@code zserio.readMaxDepth}, which is read once when this class is loaded; a value of 0 switches the
- * depth limit off. This differs from {@link #setMaxDepth(long)}, where 0 is a limit of 0 levels and only
- * {@link #UNLIMITED} switches the limit off. The JSON reader applies the same limit when it creates the value
- * of a recursive field.
+ * property {@code zserio.readMaxDepth}, which is read once when this class is loaded: the maximum number of
+ * levels, 0 included, or -1, which switches the depth limit off. A value which is not one of them is ignored.
+ * The JSON reader applies the same limit when it creates the value of a recursive field.
  */
 public final class ReadLimits
 {
@@ -64,8 +63,11 @@ public final class ReadLimits
     public static final long DEFAULT_MEMORY_LIMIT_FACTOR =
             readDefault(MEMORY_LIMIT_FACTOR_PROPERTY, BUILTIN_MEMORY_LIMIT_FACTOR);
 
-    /** Default maximum nesting depth of recursive types (see {@link #MAX_DEPTH_PROPERTY}). */
-    public static final long DEFAULT_MAX_DEPTH = readDefault(MAX_DEPTH_PROPERTY, BUILTIN_MAX_DEPTH);
+    /**
+     * Default maximum nesting depth of recursive types (see {@link #MAX_DEPTH_PROPERTY}), UNLIMITED when the
+     * property is -1.
+     */
+    public static final long DEFAULT_MAX_DEPTH = readMaxDepthDefault(MAX_DEPTH_PROPERTY, BUILTIN_MAX_DEPTH);
 
     /**
      * Constructor which sets the default limits.
@@ -74,8 +76,7 @@ public final class ReadLimits
     {
         memoryLimitMin = DEFAULT_MEMORY_LIMIT_MIN;
         memoryLimitFactor = DEFAULT_MEMORY_LIMIT_FACTOR;
-        // the system property switches the limit off by 0
-        maxDepth = (DEFAULT_MAX_DEPTH == 0) ? UNLIMITED : DEFAULT_MAX_DEPTH;
+        maxDepth = DEFAULT_MAX_DEPTH;
     }
 
     /**
@@ -186,6 +187,44 @@ public final class ReadLimits
         try
         {
             final long parsedValue = Long.parseLong(value.trim());
+            return (parsedValue < 0) ? builtinValue : parsedValue;
+        }
+        catch (NumberFormatException exception)
+        {
+            return builtinValue;
+        }
+    }
+
+    /**
+     * Reads the default maximum depth from a system property: the maximum number of levels, 0 included, or -1
+     * for no limit.
+     *
+     * @param property Name of the system property.
+     * @param builtinValue Value to use when the property is not set or has another value.
+     *
+     * @return Default maximum depth, UNLIMITED for -1.
+     */
+    static long readMaxDepthDefault(String property, long builtinValue)
+    {
+        final String value;
+        try
+        {
+            value = System.getProperty(property);
+        }
+        catch (SecurityException exception)
+        {
+            return builtinValue;
+        }
+
+        if (value == null)
+            return builtinValue;
+
+        try
+        {
+            final long parsedValue = Long.parseLong(value.trim());
+            if (parsedValue == -1)
+                return UNLIMITED;
+
             return (parsedValue < 0) ? builtinValue : parsedValue;
         }
         catch (NumberFormatException exception)
