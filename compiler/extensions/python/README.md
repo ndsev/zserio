@@ -325,10 +325,10 @@ services and pubsub) as well:
 | `ZSERIO_READ_MEMORY_LIMIT_FACTOR` | `1024` | Memory limit as a multiple of the read buffer size |
 | `ZSERIO_READ_MAX_DEPTH` | `256` | Maximum nesting depth of recursive types |
 
-A value of 0 removes its part of the memory limit; when both memory values are 0, the memory limit is switched
-off. This differs from `set_memory_limit()`, where 0 is a limit of 0 bytes and only
-`zserio.ReadLimits.UNLIMITED` switches the limit off. A memory value which is not a non-negative integer is
-ignored.
+The default limit is the larger of the minimum and of the factor times the size of the read buffer, so a value
+of 0 makes its part zero and both values 0 give a limit of 0 bytes. A value of -1 in either variable switches
+the memory limit off (`zserio.ReadLimits.UNLIMITED`). A value which is not one of them is ignored and the
+built-in default applies.
 
 `ZSERIO_READ_MAX_DEPTH` is the maximum number of levels; 0 is a limit of 0 levels, which allows no recursive
 field to be read, and -1 switches the depth limit off. Any other value is ignored and the built-in default of
