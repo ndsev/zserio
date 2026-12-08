@@ -463,6 +463,11 @@ field enters one nesting level, an optional field when it is present, an array a
 which would exceed the maximum depth throws `zserio::CppRuntimeException` with the message "BitStreamReader:
 Depth limit exceeded while reading a recursive type!". Schemas without recursive types are not affected.
 
+A chain of n values nested in one another therefore needs n levels through an optional field and n + 1 levels
+through an array, because the innermost, empty array counts as well. Valid data nested deeper than the maximum
+depth is refused, also data which earlier versions of zserio read. To read such data, raise the maximum depth by
+`setMaxDepth()` or, for the whole build, by `ZSERIO_READ_MAX_DEPTH` (see below).
+
 By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer and the
 maximum depth is 256 levels. Both can be set by
 [`zserio::ReadLimits`](https://zserio.org/doc/runtime/latest/cpp/classzserio_1_1ReadLimits.html), which is
@@ -512,9 +517,11 @@ defaults apply to readers which the generated code creates itself (SQLite tables
 
 A value of 0 removes its part of the memory limit; when both memory values are 0, the memory limit is switched
 off. This differs from `setMemoryLimit()`, where 0 is a limit of 0 bytes and only
-`zserio::ReadLimits::UNLIMITED` switches the limit off. In the same way, `ZSERIO_READ_MAX_DEPTH` set to 0
-switches the depth limit off, while `setMaxDepth()` takes 0 as a limit of 0 levels which allows no recursive
-field to be read.
+`zserio::ReadLimits::UNLIMITED` switches the limit off.
+
+`ZSERIO_READ_MAX_DEPTH` is the maximum number of levels; 0 is a limit of 0 levels, which allows no recursive
+field to be read, and -1 switches the depth limit off. Any other value is ignored and the built-in default of
+256 levels applies.
 
 Please note that the limit bounds how far reading can grow; it is not a budget of the memory really used. The
 charged amount is an estimate: only the size of an element itself (`sizeof`) is charged, so elements which own
@@ -525,13 +532,22 @@ array it reads, also when the same data are read again after the bit position wa
 The JSON reader applies the same maximum depth when it creates the value of a recursive field;
 [`zserio::JsonReader`](https://zserio.org/doc/runtime/latest/cpp/classzserio_1_1BasicJsonReader.html) accepts
 `zserio::ReadLimits` after its allocator. A JSON input which is nested deeper throws
-`zserio::CppRuntimeException` with the message
-"ZserioTreeCreator: Depth limit exceeded while creating a recursive type!".
+`zserio::CppRuntimeException` with the message "ZserioTreeCreator: Depth limit exceeded while creating a
+recursive type!". The JSON reader uses only the maximum depth of the `zserio::ReadLimits` it is given; it does
+not apply the memory limit.
 
-Measured with small test schemas (Clang on arm64), one level of a recursive type needed between 80 and 224
-bytes of stack in an optimized build (`-O3`) and up to 1152 bytes in a debug build (`-O0`), so 256 levels need
-up to about 300 KB. A larger maximum depth needs a larger stack, especially in threads, whose stack is often
-smaller than the stack of the main thread.
+The maximum depth limits levels, it is not a bound on the stack. One level costs the size of the recursive type,
+because the read of a present optional field holds a whole value of the type on the stack, plus the frames of
+the calls between two levels; arrays, packed arrays, choices and unions add frames of their own. The stack which
+a read needs therefore grows with the type, and also with the compiler and its settings. Applications which read
+on threads with a small stack, or which read large recursive types, should lower the maximum depth, by
+`setMaxDepth()` for their own readers and by `ZSERIO_READ_MAX_DEPTH` for the readers which the generated code
+creates. The cost of one level for an application's own types and toolchain can be measured, for example by
+`-fstack-usage` or by the stack high-water mark of a read.
+
+For comparison, small test types needed between 80 and 224 bytes of stack per level in an optimized build
+(`-O3`) and up to 1152 bytes in a debug build (`-O0`), measured with Clang on arm64. These figures hold for
+small types only.
 
 ## Compatibility Check
 
