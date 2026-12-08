@@ -207,7 +207,10 @@ class OptionalRecursionTest(OptionalMembers.TestCase):
         )
 
     def testReadDefaultMaxDepth(self):
-        block = self._createBlockChain(zserio.readlimits.DEFAULT_MAX_DEPTH + 1, self.BLOCK1_DATA)
+        # at most 300 levels, so that a runtime without a default depth limit builds no endless chain
+        numLevels = min(zserio.readlimits.DEFAULT_MAX_DEPTH, 300)
+        # the first block of the chain is not nested
+        block = self._createBlockChain(numLevels + 1, self.BLOCK1_DATA)
         with raisedRecursionLimit():
             bitBuffer = zserio.serialize(block)
             self.assertEqual(block, zserio.deserialize(self.api.Block, bitBuffer, len(self.BLOCK1_DATA)))

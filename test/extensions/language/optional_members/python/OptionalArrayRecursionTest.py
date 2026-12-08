@@ -194,7 +194,9 @@ class OptionalArrayRecursionTest(OptionalMembers.TestCase):
         )
 
     def testReadDefaultMaxDepth(self):
-        teamLead = self._createTeamLeadChain(zserio.readlimits.DEFAULT_MAX_DEPTH)
+        # at most 300 levels, so that a runtime without a default depth limit builds no endless chain
+        numLevels = min(zserio.readlimits.DEFAULT_MAX_DEPTH, 300)
+        teamLead = self._createTeamLeadChain(numLevels)
         with raisedRecursionLimit():
             bitBuffer = zserio.serialize(teamLead)
             self.assertEqual(teamLead, zserio.deserialize(self.api.Employee, bitBuffer))

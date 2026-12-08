@@ -370,7 +370,8 @@ TEST_F(BitStreamReaderTest, recursiveReadUnlimited)
     readLimits.setMaxDepth(ReadLimits::UNLIMITED);
     BitStreamReader reader(m_byteBuffer.data(), m_byteBuffer.size(), ArrayPreallocation(), readLimits);
 
-    const size_t numLevels = static_cast<size_t>(ReadLimits::DEFAULT_MAX_DEPTH) + 1;
+    // more levels than the shipped default allows
+    const size_t numLevels = 300;
     for (size_t i = 0; i < numLevels; ++i)
     {
         reader.enterRecursiveRead();

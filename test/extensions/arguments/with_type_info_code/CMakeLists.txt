@@ -57,6 +57,7 @@ add_custom_test(with_type_info_code
     SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/cpp/DebugStringTest.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/cpp/JsonParamCastTest.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/cpp/RecursiveDepthTest.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/cpp/TypeInfoStringExpressionsTest.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/cpp/WithTypeInfoCodeCreator.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/cpp/WithTypeInfoCodeCreator.h

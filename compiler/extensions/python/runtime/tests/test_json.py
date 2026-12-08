@@ -925,10 +925,15 @@ class JsonTokenizerTest(unittest.TestCase):
         self.assertEqual("JsonTokenizer:1:1: Unknown token!", str(error.exception))
 
 
-def _make_recursive_json(num_levels):
-    # JSON of a recursive object: a chain of the given number of nested objects, the innermost one with an array
-    opening = "".join(f'{{"value": {i}, "nested": ' for i in range(num_levels))
-    return opening + f'{{"value": {num_levels}, "children": []}}' + "}" * num_levels
+def _make_recursive_json(num_nested, with_empty_array=True):
+    # JSON of a recursive object: a chain of the given number of nested objects, the innermost one with an empty
+    # array when with_empty_array is set; the chain needs num_nested levels, one more with the empty array
+    opening = "".join(f'{{"value": {i}, "nested": ' for i in range(num_nested))
+    if with_empty_array:
+        innermost = f'{{"value": {num_nested}, "children": []}}'
+    else:
+        innermost = f'{{"value": {num_nested}}}'
+    return opening + innermost + "}" * num_nested
 
 
 class JsonReaderTest(unittest.TestCase):
@@ -1274,8 +1279,9 @@ class JsonReaderTest(unittest.TestCase):
         old_recursion_limit = sys.getrecursionlimit()
         sys.setrecursionlimit(max(old_recursion_limit, 10000))
         try:
-            num_levels = readlimits.DEFAULT_MAX_DEPTH - 1
-            json_reader = JsonReader(io.StringIO(_make_recursive_json(num_levels)))
+            # at most 300 levels, so that a runtime without a default depth limit builds no endless chain
+            num_levels = min(readlimits.DEFAULT_MAX_DEPTH, 300)
+            json_reader = JsonReader(io.StringIO(_make_recursive_json(num_levels, with_empty_array=False)))
             self.assertTrue(isinstance(json_reader.read(CreatorRecursive.type_info()), CreatorRecursive))
         finally:
             sys.setrecursionlimit(old_recursion_limit)
@@ -1284,7 +1290,8 @@ class JsonReaderTest(unittest.TestCase):
         old_recursion_limit = sys.getrecursionlimit()
         sys.setrecursionlimit(max(old_recursion_limit, 10000))
         try:
-            num_levels = readlimits.DEFAULT_MAX_DEPTH
+            # more levels than the shipped default allows
+            num_levels = 300
             read_limits = ReadLimits()
             read_limits.set_max_depth(ReadLimits.UNLIMITED)
             json_reader = JsonReader(io.StringIO(_make_recursive_json(num_levels)), read_limits=read_limits)

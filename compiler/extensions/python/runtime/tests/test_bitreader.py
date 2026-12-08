@@ -403,7 +403,8 @@ class BitStreamReaderReadLimitsTest(unittest.TestCase):
         read_limits.set_max_depth(ReadLimits.UNLIMITED)
         reader = BitStreamReader(bytes(16), read_limits=read_limits)
 
-        num_levels = readlimits.DEFAULT_MAX_DEPTH + 1
+        # more levels than the shipped default allows
+        num_levels = 300
         for _ in range(num_levels):
             reader.enter_recursive_read()
         self.assertEqual(num_levels, reader.depth)
