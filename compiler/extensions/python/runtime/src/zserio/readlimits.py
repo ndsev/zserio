@@ -6,10 +6,12 @@ The default limits are module constants, read once from the environment when thi
 the larger of :obj:`DEFAULT_MEMORY_LIMIT_MIN` and :obj:`DEFAULT_MEMORY_LIMIT_FACTOR` times the size of the read
 buffer. They are set by the environment variables ``ZSERIO_READ_MEMORY_LIMIT_MIN`` (minimum memory limit in
 bytes) and ``ZSERIO_READ_MEMORY_LIMIT_FACTOR`` (multiple of the read buffer size). A value of 0 removes its part
-of the limit, when both values are 0, the memory limit is switched off. The default maximum nesting depth of
-recursive types is :obj:`DEFAULT_MAX_DEPTH`, set by the environment variable ``ZSERIO_READ_MAX_DEPTH``; a value
-of 0 switches the depth limit off. This differs from :meth:`ReadLimits.set_max_depth`, where 0 is a limit of 0
-levels and only UNLIMITED switches the limit off. A value which is not a non-negative integer is ignored.
+of the limit, when both values are 0, the memory limit is switched off. A memory value which is not
+a non-negative integer is ignored.
+
+The default maximum nesting depth of recursive types is :obj:`DEFAULT_MAX_DEPTH`, set by the environment
+variable ``ZSERIO_READ_MAX_DEPTH``: the maximum number of levels, 0 included, or -1, which switches the depth
+limit off. Any other value is ignored and the built-in default of 256 levels applies.
 """
 
 import os
@@ -79,8 +81,36 @@ DEFAULT_MEMORY_LIMIT_FACTOR: typing.Final[int] = read_default(
 )
 """Default memory limit factor for the read buffer size (see :obj:`MEMORY_LIMIT_FACTOR_ENV`)."""
 
-DEFAULT_MAX_DEPTH: typing.Final[int] = read_default(MAX_DEPTH_ENV, BUILTIN_MAX_DEPTH)
-"""Default maximum nesting depth of recursive types, 0 switches it off (see :obj:`MAX_DEPTH_ENV`)."""
+def read_max_depth_default(env_name: str, builtin_value: int) -> int:
+    """
+    Reads the default maximum depth from an environment variable: the maximum number of levels, 0 included, or
+    -1 for no limit.
+
+    :param env_name: Name of the environment variable.
+    :param builtin_value: Value to use when the variable is not set or has another value.
+    :returns: Default maximum depth, UNLIMITED for -1.
+    """
+
+    value = os.environ.get(env_name)
+    if value is None:
+        return builtin_value
+
+    try:
+        parsed_value = int(value.strip())
+    except ValueError:
+        return builtin_value
+
+    if parsed_value == -1:
+        return _UNLIMITED
+
+    if parsed_value < 0 or parsed_value > _UNLIMITED:
+        return builtin_value
+
+    return parsed_value
+
+
+DEFAULT_MAX_DEPTH: typing.Final[int] = read_max_depth_default(MAX_DEPTH_ENV, BUILTIN_MAX_DEPTH)
+"""Default maximum nesting depth of recursive types, UNLIMITED for -1 (see :obj:`MAX_DEPTH_ENV`)."""
 
 
 def calc_memory_limit(memory_limit_min: int, memory_limit_factor: int, buffer_byte_size: int) -> int:
@@ -146,8 +176,7 @@ class ReadLimits:
         self._memory_limit_min = DEFAULT_MEMORY_LIMIT_MIN
         self._memory_limit_factor = DEFAULT_MEMORY_LIMIT_FACTOR
         self._is_fixed = False
-        # the environment variable switches the limit off by 0
-        self._max_depth = _UNLIMITED if DEFAULT_MAX_DEPTH == 0 else DEFAULT_MAX_DEPTH
+        self._max_depth = DEFAULT_MAX_DEPTH
 
     def set_memory_limit(self, memory_limit: int) -> None:
         """

@@ -6,7 +6,13 @@ from test_object.api import CreatorRecursive
 import zserio
 from zserio import readlimits
 from zserio.bitreader import BitStreamReader
-from zserio.readlimits import ReadLimits, ReadDepthGuard, calc_memory_limit, read_default
+from zserio.readlimits import (
+    ReadLimits,
+    ReadDepthGuard,
+    calc_memory_limit,
+    read_default,
+    read_max_depth_default,
+)
 from zserio.exception import PythonRuntimeException
 
 
@@ -43,6 +49,35 @@ class ReadLimitsTest(unittest.TestCase):
 
             os.environ[env_name] = "64MiB"
             self.assertEqual(5, read_default(env_name, 5))
+        finally:
+            os.environ.pop(env_name, None)
+
+    def test_read_max_depth_default(self):
+        env_name = "ZSERIO_TEST_READ_MAX_DEPTH_ENV"
+        try:
+            os.environ.pop(env_name, None)
+            self.assertEqual(5, read_max_depth_default(env_name, 5))
+
+            os.environ[env_name] = "1000"
+            self.assertEqual(1000, read_max_depth_default(env_name, 5))
+
+            # 0 is a limit of 0 levels
+            os.environ[env_name] = " 0 "
+            self.assertEqual(0, read_max_depth_default(env_name, 5))
+
+            # -1 switches the limit off
+            os.environ[env_name] = "-1"
+            self.assertEqual(ReadLimits.UNLIMITED, read_max_depth_default(env_name, 5))
+
+            # any other value is ignored
+            os.environ[env_name] = "-2"
+            self.assertEqual(5, read_max_depth_default(env_name, 5))
+
+            os.environ[env_name] = str(ReadLimits.UNLIMITED + 1)
+            self.assertEqual(5, read_max_depth_default(env_name, 5))
+
+            os.environ[env_name] = "256 levels"
+            self.assertEqual(5, read_max_depth_default(env_name, 5))
         finally:
             os.environ.pop(env_name, None)
 
