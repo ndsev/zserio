@@ -90,11 +90,12 @@ class ZserioTreeCreator:
                 "ZserioTreeCreator: Field " f"'{member_info.schema_name}' is not an array!"
             )
 
+        array: typing.List[typing.Any] = []
         if self._is_recursive(parent_type_info, member_info):
             self._enter_recursive_field()
 
         self._member_info_stack.append(member_info)
-        self._value_stack.append([])
+        self._value_stack.append(array)
         self._state = ZserioTreeCreator._State.IN_ARRAY
 
     def end_array(self):
@@ -142,10 +143,10 @@ class ZserioTreeCreator:
                 f"ZserioTreeCreator: Field " f"'{member_info.schema_name}' is not a compound!"
             )
 
+        # the level is entered when the object exists, so that a failed creation leaves no level entered
+        compound = self._create_object(member_info, self._value_stack[-1])
         if self._is_recursive(parent_type_info, member_info):
             self._enter_recursive_field()
-
-        compound = self._create_object(member_info, self._value_stack[-1])
 
         self._member_info_stack.append(member_info)
         self._value_stack.append(compound)

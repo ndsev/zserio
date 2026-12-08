@@ -217,6 +217,20 @@ class ReadLimitsTest(unittest.TestCase):
             with ReadDepthGuard(reader):
                 raise RecursionError("maximum recursion depth exceeded")
 
+    def test_read_depth_guard_without_depth_property(self):
+        # a reader with the two methods but without depth is not counted either
+        class ImitatingReader:
+            def enter_recursive_read(self):
+                raise AssertionError("not expected to be called")
+
+            def leave_recursive_read(self):
+                raise AssertionError("not expected to be called")
+
+        reader = ImitatingReader()
+        with self.assertRaises(RecursionError):
+            with ReadDepthGuard(reader):
+                raise RecursionError("maximum recursion depth exceeded")
+
     def test_read_recursive_type_without_depth_methods(self):
         recursive = CreatorRecursive(1, CreatorRecursive(2, None, []), [])
         bitbuffer = zserio.serialize(recursive)
