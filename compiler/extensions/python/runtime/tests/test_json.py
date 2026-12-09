@@ -8,6 +8,7 @@ import sys
 from test_object.api import CreatorEnum, CreatorBitmask, CreatorObject, CreatorRecursive
 
 from zserio.bitbuffer import BitBuffer
+from zserio.bitreader import BitStreamReader
 from zserio.json import (
     JsonWriter,
     JsonEncoder,
@@ -1145,6 +1146,46 @@ class JsonReaderTest(unittest.TestCase):
         self.assertEqual(bytes([0xCA, 0xFE]), creator_object.nested.bytes_data)
         self.assertEqual(CreatorEnum.ONE, creator_object.nested.creator_enum)
         self.assertEqual(CreatorBitmask.Values.READ, creator_object.nested.creator_bitmask)
+
+    def test_read_bit_buffer_of_whole_bytes(self):
+        text_io = io.StringIO(
+            "{\n"
+            + '    "value": 13,\n'
+            + '    "nested": {\n'
+            + '        "value": 10,\n'
+            + '        "text": "nested",\n'
+            + '        "externData": {\n'
+            + '             "buffer": [\n'
+            + "                 203,\n"
+            + "                 240\n"
+            + "             ],\n"
+            + '             "bitSize": 16\n'
+            + "        },\n"
+            + '        "bytesData": {\n'
+            + '           "buffer": [\n'
+            + "               202,\n"
+            + "               254\n"
+            + "           ]\n"
+            + "        },\n"
+            + '        "creatorEnum": 0,\n'
+            + '        "creatorBitmask": 1\n'
+            + "    }\n"
+            + "}"
+        )
+
+        json_reader = JsonReader(text_io)
+        creator_object = json_reader.read(CreatorObject.type_info())
+        self.assertTrue(isinstance(creator_object, CreatorObject))
+
+        extern_data = creator_object.nested.extern_data
+        self.assertEqual(BitBuffer(bytes([0xCB, 0xF0]), 16), extern_data)
+
+        # the content of the extern is read up to its last bit
+        reader = BitStreamReader.from_bitbuffer(extern_data)
+        self.assertEqual(16, reader.buffer_bitsize)
+        self.assertEqual(0xCBF0, reader.read_bits(16))
+        with self.assertRaises(PythonRuntimeException):
+            reader.read_bits(1)  # no more bits available
 
     def test_read_empty_bytes(self):
         text_io = io.StringIO(
