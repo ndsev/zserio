@@ -105,7 +105,8 @@ public class CppDivisionFormattingTest
 
     private static String readFile(Path path) throws IOException
     {
-        return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
+        // the generated text has the line endings of the templates, which a checkout on Windows can change
+        return new String(Files.readAllBytes(path), StandardCharsets.UTF_8).replace("\r\n", "\n");
     }
 
     private static final String CHECKED_DIVIDE = "::zserio::detail::checkedDivide(";
