@@ -123,22 +123,21 @@ TEST(BitBufferTest, bitSizesInLastByte)
     const std::vector<uint8_t> buffer = {0xAB, 0xCD, 0xEF};
     for (size_t bitSize = 17; bitSize <= 24; ++bitSize)
     {
-        SCOPED_TRACE(bitSize);
         const BitBuffer spanBitBuffer(Span<const uint8_t>(buffer), bitSize);
-        ASSERT_EQ(bitSize, spanBitBuffer.getBitSize());
-        ASSERT_EQ(buffer.size(), spanBitBuffer.getByteSize());
+        ASSERT_EQ(bitSize, spanBitBuffer.getBitSize()) << "bitSize " << bitSize;
+        ASSERT_EQ(buffer.size(), spanBitBuffer.getByteSize()) << "bitSize " << bitSize;
 
         const BitBuffer vectorBitBuffer(std::vector<uint8_t>(buffer), bitSize);
-        ASSERT_EQ(bitSize, vectorBitBuffer.getBitSize());
-        ASSERT_EQ(buffer.size(), vectorBitBuffer.getByteSize());
+        ASSERT_EQ(bitSize, vectorBitBuffer.getBitSize()) << "bitSize " << bitSize;
+        ASSERT_EQ(buffer.size(), vectorBitBuffer.getByteSize()) << "bitSize " << bitSize;
 
         const BitBuffer pointerBitBuffer(buffer.data(), bitSize);
-        ASSERT_EQ(bitSize, pointerBitBuffer.getBitSize());
-        ASSERT_EQ(buffer.size(), pointerBitBuffer.getByteSize());
+        ASSERT_EQ(bitSize, pointerBitBuffer.getBitSize()) << "bitSize " << bitSize;
+        ASSERT_EQ(buffer.size(), pointerBitBuffer.getByteSize()) << "bitSize " << bitSize;
 
         const BitBuffer allocatedBitBuffer(bitSize);
-        ASSERT_EQ(bitSize, allocatedBitBuffer.getBitSize());
-        ASSERT_EQ(buffer.size(), allocatedBitBuffer.getByteSize());
+        ASSERT_EQ(bitSize, allocatedBitBuffer.getBitSize()) << "bitSize " << bitSize;
+        ASSERT_EQ(buffer.size(), allocatedBitBuffer.getByteSize()) << "bitSize " << bitSize;
     }
 }
 

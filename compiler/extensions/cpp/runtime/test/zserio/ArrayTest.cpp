@@ -275,11 +275,6 @@ class ArrayEmptyObject
 public:
     using allocator_type = std::allocator<uint8_t>;
 
-    ArrayEmptyObject() = default;
-
-    explicit ArrayEmptyObject(BitStreamReader&, const allocator_type& = allocator_type())
-    {}
-
     size_t bitSizeOf(size_t = 0) const
     {
         return 0;
@@ -305,9 +300,9 @@ public:
     using OwnerType = ArrayTestOwner;
     using allocator_type = std::allocator<uint8_t>;
 
-    static void create(OwnerType&, std::vector<ArrayEmptyObject>& array, BitStreamReader& in, size_t)
+    static void create(OwnerType&, std::vector<ArrayEmptyObject>& array, BitStreamReader&, size_t)
     {
-        array.emplace_back(in, array.get_allocator());
+        array.emplace_back();
     }
 };
 
@@ -1829,10 +1824,13 @@ TEST_F(ArrayTest, emptyObjectArrayMemoryLimit)
     ArrayTestOwner owner;
     std::array<uint8_t, 8> byteBuffer = {};
     ArrayT array(rawArray);
+    // only the array length occupies bits
+    ASSERT_EQ(8, array.bitSizeOf(owner, 0));
+    ASSERT_EQ(8, array.initializeOffsets(owner, 0));
     BitStreamWriter writer(byteBuffer.data(), byteBuffer.size());
     array.write(owner, writer);
     const size_t bitSize = writer.getBitPosition();
-    ASSERT_EQ(8, bitSize); // only the array length occupies bits
+    ASSERT_EQ(8, bitSize);
 
     ReadLimits readLimits;
     readLimits.setMemoryLimit(neededMemory);

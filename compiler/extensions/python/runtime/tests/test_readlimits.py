@@ -1,6 +1,7 @@
 import os
 import sys
 import unittest
+from unittest import mock
 
 from test_object.api import CreatorRecursive
 
@@ -23,13 +24,6 @@ def _default_memory_limit(buffer_byte_size):
         read_default(readlimits.MEMORY_LIMIT_FACTOR_ENV, readlimits.BUILTIN_MEMORY_LIMIT_FACTOR),
         buffer_byte_size,
     )
-
-
-def _restore_env(env_name, saved_value):
-    if saved_value is None:
-        os.environ.pop(env_name, None)
-    else:
-        os.environ[env_name] = saved_value
 
 
 class ReadLimitsTest(unittest.TestCase):
@@ -79,8 +73,7 @@ class ReadLimitsTest(unittest.TestCase):
         buffer_byte_size = 1024
         by_factor = readlimits.BUILTIN_MEMORY_LIMIT_FACTOR * buffer_byte_size
         env_name = readlimits.MEMORY_LIMIT_MIN_ENV
-        saved_value = os.environ.get(env_name)
-        try:
+        with mock.patch.dict(os.environ):
             # not set
             os.environ.pop(env_name, None)
             self.assertEqual(readlimits.BUILTIN_MEMORY_LIMIT_MIN, _default_memory_limit(buffer_byte_size))
@@ -103,15 +96,12 @@ class ReadLimitsTest(unittest.TestCase):
             self.assertEqual(2097152, _default_memory_limit(buffer_byte_size))
             os.environ[env_name] = "1000"
             self.assertEqual(by_factor, _default_memory_limit(buffer_byte_size))
-        finally:
-            _restore_env(env_name, saved_value)
 
     def test_memory_limit_factor_env(self):
         # the minimum keeps its built-in default, the buffer of 1 MiB gives more by the factor
         buffer_byte_size = 1024 * 1024
         env_name = readlimits.MEMORY_LIMIT_FACTOR_ENV
-        saved_value = os.environ.get(env_name)
-        try:
+        with mock.patch.dict(os.environ):
             # not set
             os.environ.pop(env_name, None)
             self.assertEqual(
@@ -140,21 +130,14 @@ class ReadLimitsTest(unittest.TestCase):
             self.assertEqual(100 * buffer_byte_size, _default_memory_limit(buffer_byte_size))
             os.environ[env_name] = "10"
             self.assertEqual(readlimits.BUILTIN_MEMORY_LIMIT_MIN, _default_memory_limit(buffer_byte_size))
-        finally:
-            _restore_env(env_name, saved_value)
 
     def test_memory_limit_envs_both_zero(self):
-        saved_min = os.environ.get(readlimits.MEMORY_LIMIT_MIN_ENV)
-        saved_factor = os.environ.get(readlimits.MEMORY_LIMIT_FACTOR_ENV)
-        try:
+        with mock.patch.dict(os.environ):
             # both 0 give a limit of 0 bytes
             os.environ[readlimits.MEMORY_LIMIT_MIN_ENV] = "0"
             os.environ[readlimits.MEMORY_LIMIT_FACTOR_ENV] = "0"
             self.assertEqual(0, _default_memory_limit(0))
             self.assertEqual(0, _default_memory_limit(1024 * 1024))
-        finally:
-            _restore_env(readlimits.MEMORY_LIMIT_MIN_ENV, saved_min)
-            _restore_env(readlimits.MEMORY_LIMIT_FACTOR_ENV, saved_factor)
 
     def test_unlimited_is_exported(self):
         self.assertEqual(ReadLimits.UNLIMITED, zserio.ReadLimits.UNLIMITED)
@@ -252,9 +235,7 @@ class ReadLimitsTest(unittest.TestCase):
 
         with ReadDepthGuard(reader):
             self.assertEqual(1, reader.depth)
-            with self.assertRaises(PythonRuntimeException):
-                with ReadDepthGuard(reader):
-                    pass
+            self.assertRaises(PythonRuntimeException, ReadDepthGuard(reader).__enter__)
             self.assertEqual(1, reader.depth)
         self.assertEqual(0, reader.depth)
 
@@ -303,17 +284,12 @@ class ReadLimitsTest(unittest.TestCase):
 
     def test_read_depth_guard_without_depth_property(self):
         # a reader with the two methods but without depth is not counted either
-        class ImitatingReader:
-            def enter_recursive_read(self):
-                raise AssertionError("not expected to be called")
-
-            def leave_recursive_read(self):
-                raise AssertionError("not expected to be called")
-
-        reader = ImitatingReader()
+        reader = mock.Mock(spec=["enter_recursive_read", "leave_recursive_read"])
         with self.assertRaises(RecursionError):
             with ReadDepthGuard(reader):
                 raise RecursionError("maximum recursion depth exceeded")
+        reader.enter_recursive_read.assert_not_called()
+        reader.leave_recursive_read.assert_not_called()
 
     def test_read_recursive_type_recursion_limit(self):
         # a binary read which reaches the recursion limit of Python ends in PythonRuntimeException

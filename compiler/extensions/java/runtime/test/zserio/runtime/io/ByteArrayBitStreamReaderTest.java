@@ -1020,7 +1020,8 @@ public class ByteArrayBitStreamReaderTest
         try (final BitStreamReader reader = new ByteArrayBitStreamReader(new byte[16], 16, readLimits))
         {
             // more levels than the shipped default allows
-            final long numLevels = 300;
+            // (not final: from javac 11, SpotBugs reports the store of a constant as dead)
+            long numLevels = 300;
             for (long i = 0; i < numLevels; ++i)
                 reader.enterRecursiveRead();
             assertEquals(numLevels, reader.getDepth());

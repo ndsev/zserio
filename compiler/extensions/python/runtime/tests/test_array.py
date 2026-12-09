@@ -1252,14 +1252,19 @@ class ArrayReadLimitsTest(unittest.TestCase):
         array_values = [ArrayReadLimitsTest.ArrayEmptyObject() for _ in range(5)]
         needed_memory = len(array_values) * ARRAY_ELEMENT_SIZE
         array = Array(array_traits, array_values, is_auto=True)
+        # only the array length occupies bits
+        self.assertEqual(8, array.bitsizeof(0))
+        self.assertEqual(8, array.initialize_offsets(0))
         writer = BitStreamWriter()
         array.write(writer)
-        self.assertEqual(8, writer.bitposition)  # only the array length occupies bits
+        self.assertEqual(8, writer.bitposition)
 
         read_limits = ReadLimits()
         read_limits.set_memory_limit(needed_memory)
         reader = BitStreamReader(writer.byte_array, writer.bitposition, read_limits=read_limits)
-        self.assertEqual(array, Array.from_reader(array_traits, reader, is_auto=True))
+        read_array = Array.from_reader(array_traits, reader, is_auto=True)
+        self.assertEqual(array, read_array)
+        self.assertEqual(hash(array), hash(read_array))
         self.assertEqual(needed_memory, reader.memory_used)
 
         read_limits.set_memory_limit(needed_memory - 1)
