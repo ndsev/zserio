@@ -75,7 +75,8 @@ public final class JsonReader implements AutoCloseable
         catch (ZserioError excpt)
         {
             throw new ZserioError(
-                    excpt.getMessage() + " (JsonParser:" + parser.getLine() + ":" + parser.getColumn() + ")");
+                    excpt.getMessage() + " (JsonParser:" + parser.getLine() + ":" + parser.getColumn() + ")",
+                    excpt);
         }
 
         return creatorAdapter.get();
