@@ -3,6 +3,7 @@ package zserio.extension.common;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -16,6 +17,7 @@ import java.util.Map;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.tree.ParseTree;
+import org.apache.commons.cli.ParseException;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -38,12 +40,14 @@ import zserio.ast.ZserioAstTemplator;
 import zserio.ast.ZserioAstTypeResolver;
 import zserio.ast.ZserioAstWalker;
 import zserio.ast.ZserioParseTreeChecker;
+import zserio.tools.InputFileManager;
+import zserio.tools.TestInputFiles;
 import zserio.tools.WarningsConfig;
 
 public class DivisorUtilTest
 {
     @BeforeAll
-    public static void parseSchema() throws IOException
+    public static void parseSchema() throws IOException, ParseException
     {
         // the parse tree checker reads the source file again
         final Path schemaDirectory = Files.createTempDirectory("divisor_util_test");
@@ -57,9 +61,10 @@ public class DivisorUtilTest
         final ParseTree tree = parser.packageDeclaration();
         new ZserioParseTreeChecker(warningsConfig, false).visit(tree);
 
-        // the default package needs no input file manager
+        final InputFileManager inputFileManager =
+                TestInputFiles.createInputFileManager(schemaDirectory.toString(), "divisions.zs");
         final ZserioAstBuilder astBuilder =
-                new ZserioAstBuilder(new ArrayList<String>(), "divisions.zs", null, warningsConfig);
+                new ZserioAstBuilder(new ArrayList<String>(), "divisions.zs", inputFileManager, warningsConfig);
         astBuilder.visit(tree, tokenStream);
         final Root root = astBuilder.getAst();
 
@@ -111,6 +116,14 @@ public class DivisorUtilTest
     public void constant()
     {
         assertPlain("byConstant");
+        assertPlain("byQualifiedConstant");
+    }
+
+    @Test
+    public void parenthesizedLiteral()
+    {
+        assertChecked("byParenthesizedLiteral");
+        assertChecked("byParenthesizedConstant");
     }
 
     @Test
@@ -125,6 +138,11 @@ public class DivisorUtilTest
     {
         // minus one is a negation of a literal, so its constant is not defined by a single literal
         assertChecked("byMinusOneConstant");
+
+        // an enumeration item of minus one keeps the plain operator only where minus one needs no check
+        final Expression division = getDivision("byMinusOneEnumItem");
+        assertFalse(DivisorUtil.keepsPlainOperator(division, true));
+        assertTrue(DivisorUtil.keepsPlainOperator(division, false));
     }
 
     @Test
@@ -145,6 +163,7 @@ public class DivisorUtilTest
     @Test
     public void constantNotFolded()
     {
+        assertNull(getDivision("byUnfoldedConstant").op2().getIntegerValue());
         assertChecked("byUnfoldedConstant");
     }
 
@@ -281,7 +300,8 @@ public class DivisorUtilTest
 
     private static final Map<String, Expression> FUNCTIONS = new HashMap<String, Expression>();
 
-    private static final String SCHEMA = "const int32 DIVISOR = 4;\n"
+    private static final String SCHEMA = "package divisions;\n"
+            + "const int32 DIVISOR = 4;\n"
             + "const int32 MINUS_ONE = -1;\n"
             + "const int32 ZERO = 0;\n"
             + "const bool FLAG = true;\n"
@@ -290,6 +310,8 @@ public class DivisorUtilTest
             + "const int32 COMPOSITE_DIVISOR = DIVISOR * 2;\n"
             + "const int32 ALIAS_OF_COMPOSITE_DIVISOR = COMPOSITE_DIVISOR;\n"
             + "const int32 UNFOLDED_DIVISOR = FLAG ? 2 : 4;\n"
+            + "const int32 PARENTHESIZED_DIVISOR = (4);\n"
+            + "enum int8 Sign { MINUS = -1, PLUS = 1 };\n"
 
             + "subtype int32 DivisorType;\n"
             + "const DivisorType SUBTYPE_DIVISOR = 4;\n"
@@ -306,6 +328,10 @@ public class DivisorUtilTest
             + "    function int32 byLiteral() { return value / 2; }\n"
             + "    function int32 byHexadecimalLiteral() { return value / 0x10; }\n"
             + "    function int32 byConstant() { return value / DIVISOR; }\n"
+            + "    function int32 byQualifiedConstant() { return value / divisions.DIVISOR; }\n"
+            + "    function int32 byParenthesizedLiteral() { return value / (2); }\n"
+            + "    function int32 byParenthesizedConstant() { return value / PARENTHESIZED_DIVISOR; }\n"
+            + "    function int32 byMinusOneEnumItem() { return value / valueof(Sign.MINUS); }\n"
             + "    function int32 byEnumItem() { return value / valueof(Kind.LARGE); }\n"
             + "    function int32 byBitmaskValue() { return value / valueof(Flags.HIGH); }\n"
             + "    function int32 byMinusOneConstant() { return value / MINUS_ONE; }\n"
