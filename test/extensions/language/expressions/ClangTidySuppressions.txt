@@ -2,6 +2,8 @@ bugprone-forwarding-reference-overload:gen/expressions/expressions_in_templates/
 bugprone-forwarding-reference-overload:gen/expressions/expressions_in_templates/ParameterizedArrayHolder_ParameterizedArrayElement_uint16_bool__.h
 bugprone-forwarding-reference-overload:gen/expressions/parameterized_array_type/ParameterizedArrayHolder.h
 
+bugprone-misplaced-widening-cast:gen/expressions/checked_division/CheckedDivision.cpp
+
 bugprone-reserved-identifier:gen/expressions/expressions_in_templates/ParameterizedArrayExpressions_ParameterizedArrayHolder_Paramete_.h
 bugprone-reserved-identifier:gen/expressions/expressions_in_templates/ParameterizedArrayHolder_ParameterizedArrayElement_uint16_bool__.h
 

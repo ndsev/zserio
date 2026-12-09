@@ -1,11 +1,13 @@
 import enum
 import io
 import unittest
+from unittest import mock
 import math
 import sys
 
 
 from test_object.api import CreatorEnum, CreatorBitmask, CreatorObject, CreatorRecursive
+from recursion_limit import call_at_recursion_limit
 
 from zserio.bitbuffer import BitBuffer
 from zserio.bitreader import BitStreamReader
@@ -1354,18 +1356,24 @@ class JsonReaderTest(unittest.TestCase):
 
     def test_recursive_object_recursion_limit_exception(self):
         # Python stops a deep read before the maximum depth when its recursion limit is lower
-        old_recursion_limit = sys.getrecursionlimit()
         json_reader = JsonReader(io.StringIO(_make_recursive_json(100)))
-        sys.setrecursionlimit(200)
-        try:
+        error = call_at_recursion_limit(200, lambda: json_reader.read(CreatorRecursive.type_info()))
+        self.assertIsInstance(error, PythonRuntimeException)
+        self.assertTrue(
+            str(error).startswith("JsonReader: Python recursion limit reached while reading a recursive type!")
+        )
+        self.assertIsInstance(error.__cause__, RecursionError)
+
+    def test_recursion_error_exception(self):
+        # the same conversion without reaching the recursion limit, so that a tracer which Python removes at
+        # the limit measures it too
+        json_reader = JsonReader(io.StringIO(_make_recursive_json(2)))
+        with mock.patch.object(json_reader._parser, "parse", side_effect=RecursionError("maximum recursion")):
             with self.assertRaises(PythonRuntimeException) as error:
                 json_reader.read(CreatorRecursive.type_info())
-        finally:
-            sys.setrecursionlimit(old_recursion_limit)
-        self.assertTrue(
-            str(error.exception).startswith(
-                "JsonReader: Python recursion limit reached while reading a recursive type!"
-            )
+        self.assertEqual(
+            "JsonReader: Python recursion limit reached while reading a recursive type! (JsonParser:1:1)",
+            str(error.exception),
         )
         self.assertIsInstance(error.exception.__cause__, RecursionError)
 

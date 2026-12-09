@@ -85,6 +85,7 @@ jobs:
         #choco install doxygen.portable #often gives errors
         choco install graphviz
         choco install zip --version=3.0.0.20251001
+        choco install unzip --version=6.0.0.20250209
 
         wget -P "${RUNNER_WORKSPACE}" \
             https://github.com/doxygen/doxygen/releases/download/Release_1_17_0/doxygen-1.17.0.windows.x64.bin.zip
