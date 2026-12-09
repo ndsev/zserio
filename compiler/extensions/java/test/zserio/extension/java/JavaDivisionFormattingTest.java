@@ -35,6 +35,7 @@ public class JavaDivisionFormattingTest
 
         final Path packageDirectory = outputDirectory.resolve(PACKAGE_NAME);
         divisions = readFile(packageDirectory.resolve("Divisions.java"));
+        explicitTable = readFile(packageDirectory.resolve("ExplicitTable.java"));
         constantByMinusOne = readFile(packageDirectory.resolve("CONSTANT_BY_MINUS_ONE.java"));
         constantByConditional = readFile(packageDirectory.resolve("CONSTANT_BY_CONDITIONAL.java"));
     }
@@ -59,6 +60,24 @@ public class JavaDivisionFormattingTest
         assertReturns("ByQualifiedConstant", "getValue() / division_formatting.DIVISOR.DIVISOR");
         assertReturns("ByAliasConstant", "getValue() / division_formatting.ALIAS_DIVISOR.ALIAS_DIVISOR");
         assertReturns("BySubtypeConstant", "getValue() / division_formatting.SUBTYPE_DIVISOR.SUBTYPE_DIVISOR");
+        assertReturns("ByMinusOneEnumItem", "getValue() / division_formatting.Sign.MINUS.getValue()");
+    }
+
+    @Test
+    public void parenthesizedLiteralIsChecked()
+    {
+        assertReturns("ByParenthesizedLiteral", CHECKED_DIVISION + "checkedDivide(getValue(), (2))");
+        final String divisor = "division_formatting.PARENTHESIZED_DIVISOR.PARENTHESIZED_DIVISOR";
+        assertReturns(
+                "ByParenthesizedConstant", CHECKED_DIVISION + "checkedDivide(getValue(), " + divisor + ")");
+    }
+
+    @Test
+    public void explicitSqlIdentifierReachesCheckedDivision()
+    {
+        // an explicit identifier is a whole type argument, it reaches a division only as a parameter
+        assertContains(explicitTable, "parameterProvider.getParameter(resultSet)");
+        assertReturns("ByParameter", CHECKED_DIVISION + "checkedDivide(getValue(), getParameter())");
     }
 
     @Test
@@ -129,6 +148,8 @@ public class JavaDivisionFormattingTest
             + "const int32 UNFOLDED_DIVISOR = FLAG ? 2 : 4;\n"
             + "subtype int32 DivisorType;\n"
             + "const DivisorType SUBTYPE_DIVISOR = 4;\n"
+            + "const int32 PARENTHESIZED_DIVISOR = (4);\n"
+            + "enum int8 Sign { MINUS = -1, PLUS = 1 };\n"
             + "const int32 CONSTANT_BY_MINUS_ONE = 100 / MINUS_ONE;\n"
             + "const int32 CONSTANT_BY_CONDITIONAL = 100 / (FLAG ? 3 : 5);\n"
             + "struct Divisions(int32 parameter)\n"
@@ -142,6 +163,9 @@ public class JavaDivisionFormattingTest
             + "    function int32 bySubtypeConstant() { return value / SUBTYPE_DIVISOR; }\n"
             + "    function int32 byCompositeConstant() { return value / COMPOSITE_DIVISOR; }\n"
             + "    function int32 byUnfoldedConstant() { return value / UNFOLDED_DIVISOR; }\n"
+            + "    function int32 byParenthesizedLiteral() { return value / (2); }\n"
+            + "    function int32 byParenthesizedConstant() { return value / PARENTHESIZED_DIVISOR; }\n"
+            + "    function int32 byMinusOneEnumItem() { return value / valueof(Sign.MINUS); }\n"
             + "    function int32 byMinusOneConstant() { return value / MINUS_ONE; }\n"
             + "    function int32 byNegatedLiteral() { return value / -2; }\n"
             + "    function int32 byConstantConditional() { return value / (FLAG ? 2 : 4); }\n"
@@ -149,10 +173,16 @@ public class JavaDivisionFormattingTest
             + "    function int32 moduloByField() { return value % divisor; }\n"
             + "    function int32 byParameter() { return value / parameter; }\n"
             + "    function int32 constantByMinusOne() { return 100 / MINUS_ONE; }\n"
+            + "};\n"
+            + "sql_table ExplicitTable\n"
+            + "{\n"
+            + "    int32 id sql \"PRIMARY KEY NOT NULL\";\n"
+            + "    Divisions(explicit parameter) divisions;\n"
             + "};\n";
 
     private static Path workDirectory;
     private static String divisions;
+    private static String explicitTable;
     private static String constantByMinusOne;
     private static String constantByConditional;
 }
