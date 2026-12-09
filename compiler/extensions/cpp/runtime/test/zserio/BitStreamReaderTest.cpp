@@ -60,6 +60,7 @@ TEST_F(BitStreamReaderTest, bitSizesInLastByte)
     const std::array<const uint8_t, 3> data = {0xAE, 0xEA, 0x81};
     for (size_t bitSize = 17; bitSize <= 24; ++bitSize)
     {
+        SCOPED_TRACE(bitSize);
         const uint8_t numLastBits = static_cast<uint8_t>(bitSize - 16);
         const uint32_t lastBits = static_cast<uint32_t>(data[2]) >> (8U - numLastBits);
 

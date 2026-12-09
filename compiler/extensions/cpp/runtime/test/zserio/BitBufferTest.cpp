@@ -123,6 +123,7 @@ TEST(BitBufferTest, bitSizesInLastByte)
     const std::vector<uint8_t> buffer = {0xAB, 0xCD, 0xEF};
     for (size_t bitSize = 17; bitSize <= 24; ++bitSize)
     {
+        SCOPED_TRACE(bitSize);
         const BitBuffer spanBitBuffer(Span<const uint8_t>(buffer), bitSize);
         ASSERT_EQ(bitSize, spanBitBuffer.getBitSize());
         ASSERT_EQ(buffer.size(), spanBitBuffer.getByteSize());
