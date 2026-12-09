@@ -337,25 +337,28 @@ Where such an integer division or modulo can divide by a value from the data, th
 the plain operator. A divisor of zero throws `zserio.runtime.ZserioError` with the message "Division by zero in
 an expression!" or "Modulo by zero in an expression!" instead of `ArithmeticException`. A modulo whose
 expression needs `BigInteger`, because it involves `uint64`, `varuint` or `bit<64>` values, is calculated by
-`BigInteger.mod()`; when its divisor is negative, for example a signed field, it throws
-`zserio.runtime.ZserioError` with the message "Modulo by a negative value in an expression!" instead of
-`ArithmeticException`. All other results are the same as the results of the plain operators.
+`BigInteger.mod()`; where it calls the checked method and its divisor is negative, for example a signed field,
+it throws `zserio.runtime.ZserioError` with the message "Modulo by a negative value in an expression!" instead
+of `ArithmeticException`. All other results are the same as the results of the plain operators.
 
 A division or modulo keeps the plain operator when
 
 - neither operand reads data, so it contains no field, parameter, function call or array index; such an
   expression stays a constant expression in constants and `case` labels, for example `TOTAL / (FLAG ? 2 : 4)`,
   or
-- the divisor is a single literal, a single constant, or `valueof` of a single enumeration item or bitmask
-  value, whose value is not zero, for example `value / 4` or `value / ITEM_SIZE`.
+- the divisor is a single literal, a single constant whose definition is a single literal or such a
+  constant, or `valueof` of a single enumeration item or bitmask value, and its value is not zero, for example
+  `value / 4` or `value / ITEM_SIZE` with `const uint32 ITEM_SIZE = 4;`.
 
 Every other integer division or modulo is checked, also when its divisor consists only of constants and its
-dividend reads data, for example `value / (FLAG ? 2 : 4)` or `value / -2`. Floating point division is not
-checked.
+dividend reads data, for example `value / (FLAG ? 2 : 4)`, `value / -2`, or `value / TOTAL_SIZE` with
+`const uint32 TOTAL_SIZE = ITEM_SIZE * 2;`: the generated code evaluates such a definition in the arithmetic
+of Java. Floating point division is not checked.
 
 The three languages treat the most negative value of a signed type divided by minus one differently: C++ throws
 an exception, Java wraps around to the most negative value and its modulo gives 0, as before, and Python
 computes the exact result.
 
-With `-withTypeInfoCode`, the selector expression of a choice in the type information shows the checked call
-where the generated code calls it.
+With `-withTypeInfoCode`, the expression texts in the type information, which are the selector expression of a
+choice and the length of a dynamic bit field column in an SQL table, show the checked call where the generated
+code calls it.

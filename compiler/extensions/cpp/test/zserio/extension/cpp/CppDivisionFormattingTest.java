@@ -56,6 +56,18 @@ public class CppDivisionFormattingTest
     {
         assertReturns("ByLiteral", "getValue() / 2");
         assertReturns("ByConstant", "getValue() / ::division_formatting::DIVISOR");
+        assertReturns("ByQualifiedConstant", "getValue() / ::division_formatting::DIVISOR");
+        assertReturns("ByAliasConstant", "getValue() / ::division_formatting::ALIAS_DIVISOR");
+        assertReturns("BySubtypeConstant", "getValue() / ::division_formatting::SUBTYPE_DIVISOR");
+    }
+
+    @Test
+    public void constantDefinedByCompositeExpressionIsChecked()
+    {
+        assertReturns("ByCompositeConstant",
+                CHECKED_DIVIDE + "getValue(), ::division_formatting::COMPOSITE_DIVISOR)");
+        assertReturns(
+                "ByUnfoldedConstant", CHECKED_DIVIDE + "getValue(), ::division_formatting::UNFOLDED_DIVISOR)");
     }
 
     @Test
@@ -105,7 +117,8 @@ public class CppDivisionFormattingTest
 
     private static String readFile(Path path) throws IOException
     {
-        return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
+        // the generated text has the line endings of the templates, which a checkout on Windows can change
+        return new String(Files.readAllBytes(path), StandardCharsets.UTF_8).replace("\r\n", "\n");
     }
 
     private static final String CHECKED_DIVIDE = "::zserio::detail::checkedDivide(";
@@ -114,6 +127,11 @@ public class CppDivisionFormattingTest
             + "const int32 DIVISOR = 4;\n"
             + "const int32 MINUS_ONE = -1;\n"
             + "const bool FLAG = true;\n"
+            + "const int32 ALIAS_DIVISOR = DIVISOR;\n"
+            + "const int32 COMPOSITE_DIVISOR = DIVISOR * 2;\n"
+            + "const int32 UNFOLDED_DIVISOR = FLAG ? 2 : 4;\n"
+            + "subtype int32 DivisorType;\n"
+            + "const DivisorType SUBTYPE_DIVISOR = 4;\n"
             + "const int32 CONSTANT_BY_MINUS_ONE = 100 / MINUS_ONE;\n"
             + "const int32 CONSTANT_BY_CONDITIONAL = 100 / (FLAG ? 3 : 5);\n"
             + "struct Divisions(int32 parameter)\n"
@@ -122,6 +140,11 @@ public class CppDivisionFormattingTest
             + "    int32 divisor;\n"
             + "    function int32 byLiteral() { return value / 2; }\n"
             + "    function int32 byConstant() { return value / DIVISOR; }\n"
+            + "    function int32 byQualifiedConstant() { return value / division_formatting.DIVISOR; }\n"
+            + "    function int32 byAliasConstant() { return value / ALIAS_DIVISOR; }\n"
+            + "    function int32 bySubtypeConstant() { return value / SUBTYPE_DIVISOR; }\n"
+            + "    function int32 byCompositeConstant() { return value / COMPOSITE_DIVISOR; }\n"
+            + "    function int32 byUnfoldedConstant() { return value / UNFOLDED_DIVISOR; }\n"
             + "    function int32 byMinusOneConstant() { return value / MINUS_ONE; }\n"
             + "    function int32 byNegatedLiteral() { return value / -2; }\n"
             + "    function int32 byConstantConditional() { return value / (FLAG ? 2 : 4); }\n"

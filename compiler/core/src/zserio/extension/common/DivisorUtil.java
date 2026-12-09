@@ -1,6 +1,8 @@
 package zserio.extension.common;
 
 import java.math.BigInteger;
+import java.util.HashSet;
+import java.util.Set;
 
 import zserio.antlr.ZserioParser;
 import zserio.ast.AstNode;
@@ -28,9 +30,12 @@ public final class DivisorUtil
      * It keeps the plain operator when
      * <ul>
      * <li>neither operand reads data, so the whole expression stays a constant expression, or</li>
-     * <li>the divisor is a single literal or a single named constant, enumeration item or bitmask value whose
-     *     value is known and is neither zero nor, optionally, minus one.</li>
+     * <li>the divisor is a single literal, a single constant whose definition is a single literal or such
+     *     a constant, or valueof of a single enumeration item or bitmask value, and its value is neither zero
+     *     nor, optionally, minus one.</li>
      * </ul>
+     * A constant defined by any other expression does not count, because the generated code evaluates its
+     * definition in the arithmetic of the target language, which can differ from the value of the compiler.
      * Every other division or modulo needs the checked call. An operand reads data when it contains a field,
      * a parameter, a function call or the array index.
      *
@@ -106,7 +111,28 @@ public final class DivisorUtil
         if (expr.getType() == ZserioParser.VALUEOF)
             return symbol instanceof EnumItem || symbol instanceof BitmaskValue;
 
-        return symbol instanceof Constant;
+        return symbol instanceof Constant && isDefinedByLiteral((Constant)symbol);
+    }
+
+    private static boolean isDefinedByLiteral(Constant constant)
+    {
+        // a constant whose definition is a single literal, directly or through other such constants
+        final Set<Constant> visitedConstants = new HashSet<Constant>();
+        Constant currentConstant = constant;
+        while (visitedConstants.add(currentConstant))
+        {
+            final Expression valueExpression = currentConstant.getValueExpression();
+            if (isLiteral(valueExpression))
+                return true;
+
+            final AstNode symbol = getNamedSymbol(valueExpression);
+            if (!(symbol instanceof Constant))
+                return false;
+
+            currentConstant = (Constant)symbol;
+        }
+
+        return false;
     }
 
     private static AstNode getNamedSymbol(Expression expr)
