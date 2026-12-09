@@ -87,6 +87,7 @@
             <Class name="test_object.ArrayObject"/>
             <Class name="test_object.CreatorNested"/>
             <Class name="test_object.CreatorObject"/>
+            <Class name="test_object.CreatorRecursive"/>
             <Class name="test_object.SerializeNested"/>
             <Class name="test_object.SerializeObject"/>
             <Class name="test_object.WalkerNested"/>

@@ -48,4 +48,19 @@ public final class BitPositionUtil
     {
         return numBytes * 8;
     }
+
+    /**
+     * Converts the bit size to the number of bytes which hold it, rounded up.
+     *
+     * Unlike "(bitSize + 7) / 8", the conversion cannot wrap around, so it is exact for every bit size which
+     * is not negative.
+     *
+     * @param bitSize Size in bits to convert, not negative.
+     *
+     * @return Size in bytes.
+     */
+    public static long bitSizeToByteSize(long bitSize)
+    {
+        return bitSize / 8 + (bitSize % 8 != 0 ? 1 : 0);
+    }
 }

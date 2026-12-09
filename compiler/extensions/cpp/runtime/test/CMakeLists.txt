@@ -38,6 +38,8 @@ set(TEST_OBJECT_SRCS
     test_object/polymorphic_allocator/CreatorNested.h
     test_object/polymorphic_allocator/CreatorObject.cpp
     test_object/polymorphic_allocator/CreatorObject.h
+    test_object/polymorphic_allocator/CreatorRecursive.cpp
+    test_object/polymorphic_allocator/CreatorRecursive.h
     test_object/polymorphic_allocator/CreatorUnsignedEnum.cpp
     test_object/polymorphic_allocator/CreatorUnsignedEnum.h
     test_object/polymorphic_allocator/DebugStringObject.cpp
@@ -95,6 +97,8 @@ set(TEST_OBJECT_SRCS
     test_object/std_allocator/CreatorNested.h
     test_object/std_allocator/CreatorObject.cpp
     test_object/std_allocator/CreatorObject.h
+    test_object/std_allocator/CreatorRecursive.cpp
+    test_object/std_allocator/CreatorRecursive.h
     test_object/std_allocator/CreatorUnsignedEnum.cpp
     test_object/std_allocator/CreatorUnsignedEnum.h
     test_object/std_allocator/DebugStringObject.cpp
@@ -151,6 +155,7 @@ set(ZSERIO_CPP_RUNTIME_TEST_SRCS
     zserio/BitStreamTest.cpp
     zserio/BitStreamWriterTest.cpp
     zserio/BuiltInOperatorsTest.cpp
+    zserio/CheckedDivisionTest.cpp
     zserio/ConstraintExceptionTest.cpp
     zserio/CppRuntimeExceptionTest.cpp
     zserio/CppRuntimeVersionTest.cpp
@@ -172,6 +177,8 @@ set(ZSERIO_CPP_RUNTIME_TEST_SRCS
     zserio/ParsingInfoTest.cpp
     zserio/PolymorphicAllocatorTest.cpp
     zserio/PubsubExceptionTest.cpp
+    zserio/ReadLimitsDefinitionsTest.cpp
+    zserio/ReadLimitsTest.cpp
     zserio/ReflectableTest.cpp
     zserio/ReflectableUtilTest.cpp
     zserio/SerializeUtilTest.cpp

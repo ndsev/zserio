@@ -1,8 +1,12 @@
+#include <algorithm>
+
 #include "gtest/gtest.h"
 #include "test_object/std_allocator/CreatorBitmask.h"
 #include "test_object/std_allocator/CreatorEnum.h"
 #include "test_object/std_allocator/CreatorNested.h"
 #include "test_object/std_allocator/CreatorObject.h"
+#include "test_object/std_allocator/CreatorRecursive.h"
+#include "zserio/BitStreamReader.h"
 #include "zserio/JsonReader.h"
 #include "zserio/ReflectableUtil.h"
 
@@ -10,12 +14,30 @@ using test_object::std_allocator::CreatorBitmask;
 using test_object::std_allocator::CreatorEnum;
 using test_object::std_allocator::CreatorNested;
 using test_object::std_allocator::CreatorObject;
+using test_object::std_allocator::CreatorRecursive;
 
 namespace zserio
 {
 
 namespace
 {
+
+// JSON of a recursive object: a chain of the given number of nested objects, the innermost one with an empty
+// array when withEmptyArray is set; the chain needs numNested levels, one more with the empty array
+std::string makeRecursiveJson(size_t numNested, bool withEmptyArray = true)
+{
+    std::string json;
+    for (size_t i = 0; i < numNested; ++i)
+    {
+        json += "{\"value\": " + std::to_string(i) + ", \"nested\": ";
+    }
+    json += "{\"value\": " + std::to_string(numNested) + (withEmptyArray ? ", \"children\": []}" : "}");
+    for (size_t i = 0; i < numNested; ++i)
+    {
+        json += "}";
+    }
+    return json;
+}
 
 void checkReadStringifiedEnum(const char* stringValue, CreatorEnum expectedValue)
 {
@@ -488,6 +510,45 @@ TEST(JsonReaderTest, readEmptyBitBuffer)
             reflectable->find("nested.creatorBitmask")->getUInt8());
 }
 
+TEST(JsonReaderTest, readBitBufferOfWholeBytes)
+{
+    std::stringstream str(
+            "{\n"
+            "    \"value\": 13,\n"
+            "    \"nested\": {\n"
+            "        \"value\": 10,\n"
+            "        \"text\": \"nested\",\n"
+            "        \"externData\": {\n"
+            "             \"buffer\": [\n"
+            "                 203,\n"
+            "                 240\n"
+            "             ],\n"
+            "             \"bitSize\": 16\n"
+            "        },\n"
+            "        \"bytesData\": {\n"
+            "           \"buffer\": [\n"
+            "               202,\n"
+            "               254\n"
+            "           ]\n"
+            "        },\n"
+            "        \"creatorEnum\": -1,\n"
+            "        \"creatorBitmask\": 1\n"
+            "    }\n"
+            "}");
+
+    JsonReader jsonReader(str);
+    auto reflectable = jsonReader.read(CreatorObject::typeInfo());
+    ASSERT_TRUE(reflectable);
+
+    const BitBuffer& externData = reflectable->find("nested.externData")->getBitBuffer();
+    ASSERT_EQ(BitBuffer({0xCB, 0xF0}, 16), externData);
+
+    // the content of the extern is read up to its last bit
+    BitStreamReader reader(externData);
+    ASSERT_EQ(16, reader.getBufferBitSize());
+    ASSERT_EQ(0xCBF0, reader.readBits(16));
+}
+
 TEST(JsonReaderTest, readEmptyBytes)
 {
     std::stringstream str(
@@ -574,6 +635,69 @@ TEST(JsonReaderTest, readStringifiedBitmask)
     checkReadStringifiedBitmaskThrows(" | ",
             "ZserioTreeCreator: Cannot create bitmask 'test_object.std_allocator.CreatorBitmask' "
             "from string value ' | '! (JsonParser:3:27)");
+}
+
+TEST(JsonReaderTest, readRecursiveObject)
+{
+    // 2 nested objects and the array of the innermost one are 3 levels
+    std::stringstream str(makeRecursiveJson(2));
+    ReadLimits readLimits;
+    readLimits.setMaxDepth(3);
+    JsonReader jsonReader(str, std::allocator<uint8_t>(), readLimits);
+
+    auto reflectable = jsonReader.read(CreatorRecursive::typeInfo());
+    ASSERT_TRUE(reflectable);
+    ASSERT_EQ(0, reflectable->getField("value")->getUInt32());
+    ASSERT_EQ(1, reflectable->find("nested.value")->getUInt32());
+    ASSERT_EQ(2, reflectable->find("nested.nested.value")->getUInt32());
+    ASSERT_EQ(0, reflectable->find("nested.nested.children")->size());
+}
+
+TEST(JsonReaderTest, readRecursiveObjectDefaultMaxDepth)
+{
+    // at most 300 levels, so that a runtime built without a depth limit does not build an endless chain
+    const size_t numLevels = static_cast<size_t>(std::min<uint64_t>(ReadLimits::DEFAULT_MAX_DEPTH, 300));
+    std::stringstream str(makeRecursiveJson(numLevels, false));
+    JsonReader jsonReader(str);
+
+    auto reflectable = jsonReader.read(CreatorRecursive::typeInfo());
+    ASSERT_TRUE(reflectable);
+}
+
+TEST(JsonReaderTest, readRecursiveObjectUnlimited)
+{
+    // more levels than the shipped default allows
+    std::stringstream str(makeRecursiveJson(300));
+    ReadLimits readLimits;
+    readLimits.setMaxDepth(ReadLimits::UNLIMITED);
+    JsonReader jsonReader(str, std::allocator<uint8_t>(), readLimits);
+
+    auto reflectable = jsonReader.read(CreatorRecursive::typeInfo());
+    ASSERT_TRUE(reflectable);
+}
+
+TEST(JsonReaderTest, recursiveObjectMaxDepthException)
+{
+    std::stringstream str(makeRecursiveJson(2));
+    ReadLimits readLimits;
+    readLimits.setMaxDepth(2);
+    JsonReader jsonReader(str, std::allocator<uint8_t>(), readLimits);
+
+    ASSERT_THROW(
+            {
+                try
+                {
+                    jsonReader.read(CreatorRecursive::typeInfo());
+                }
+                catch (const CppRuntimeException& e)
+                {
+                    ASSERT_STREQ("ZserioTreeCreator: Depth limit exceeded while creating a recursive type! "
+                                 "(JsonParser:1:73)",
+                            e.what());
+                    throw;
+                }
+            },
+            CppRuntimeException);
 }
 
 TEST(JsonReaderTest, jsonParserException)

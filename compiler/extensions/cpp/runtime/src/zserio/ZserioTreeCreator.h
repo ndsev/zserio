@@ -10,6 +10,7 @@
 #include "zserio/CppRuntimeException.h"
 #include "zserio/IReflectable.h"
 #include "zserio/ITypeInfo.h"
+#include "zserio/ReadLimits.h"
 #include "zserio/StringView.h"
 #include "zserio/Traits.h"
 #include "zserio/TypeInfoUtil.h"
@@ -426,6 +427,9 @@ CppRuntimeException& operator<<(CppRuntimeException& exception, detail::CreatorS
 
 /**
  * Allows to build zserio object tree defined by the given type info.
+ *
+ * Each value of a recursive field, a field whose type is the type that contains it, enters one nesting level
+ * until it is ended. The maximum depth of ReadLimits applies.
  */
 template <typename ALLOC>
 class BasicZserioTreeCreator : AllocatorHolder<ALLOC>
@@ -435,8 +439,11 @@ public:
      * Constructor.
      *
      * \param typeInfo Type info defining the tree.
+     * \param allocator Allocator to use.
+     * \param readLimits Limits which bound the nesting depth of recursive types.
      */
-    explicit BasicZserioTreeCreator(const IBasicTypeInfo<ALLOC>& typeInfo, const ALLOC& allocator = ALLOC());
+    explicit BasicZserioTreeCreator(const IBasicTypeInfo<ALLOC>& typeInfo, const ALLOC& allocator = ALLOC(),
+            const ReadLimits& readLimits = ReadLimits());
 
     /**
      * Creates the top level compound element and move to state of building its children.
@@ -457,7 +464,8 @@ public:
      *
      * \param name Name of the array field.
      *
-     * \throw CppRuntimeException When the field doesn't exist or when the creator is not in a compound.
+     * \throw CppRuntimeException When the field doesn't exist, when the creator is not in a compound or when
+     *                             a recursive field would exceed the maximum depth.
      */
     void beginArray(const string<ALLOC>& name);
 
@@ -473,7 +481,8 @@ public:
      *
      * \param name Name of the compound field.
      *
-     * \throw CppRuntimeException When the field doesn't exist or when the creator is not in a compound.
+     * \throw CppRuntimeException When the field doesn't exist, when the creator is not in a compound or when
+     *                             a recursive field would exceed the maximum depth.
      */
     void beginCompound(const string<ALLOC>& name);
 
@@ -556,6 +565,8 @@ private:
 
     const IBasicTypeInfo<ALLOC>& getTypeInfo() const;
     const BasicFieldInfo<ALLOC>& findFieldInfo(const IBasicTypeInfo<ALLOC>& typeInfo, StringView name) const;
+    bool isTopFieldRecursive() const;
+    void enterRecursiveField();
 
     template <typename T>
     AnyHolder<ALLOC> makeAnyValue(const IBasicTypeInfo<ALLOC>& typeInfo, T&& value) const;
@@ -564,6 +575,8 @@ private:
     vector<std::reference_wrapper<const BasicFieldInfo<ALLOC>>, ALLOC> m_fieldInfoStack;
     vector<IBasicReflectablePtr<ALLOC>, ALLOC> m_valueStack;
     detail::CreatorState m_state = detail::CreatorState::BEFORE_ROOT;
+    uint64_t m_maxDepth;
+    uint64_t m_depth = 0;
 };
 
 /** Typedef provided for convenience - using default std::allocator<uint8_t>. */
@@ -571,11 +584,12 @@ using ZserioTreeCreator = BasicZserioTreeCreator<std::allocator<uint8_t>>;
 
 template <typename ALLOC>
 BasicZserioTreeCreator<ALLOC>::BasicZserioTreeCreator(
-        const IBasicTypeInfo<ALLOC>& typeInfo, const ALLOC& allocator) :
+        const IBasicTypeInfo<ALLOC>& typeInfo, const ALLOC& allocator, const ReadLimits& readLimits) :
         AllocatorHolder<ALLOC>(allocator),
         m_typeInfo(typeInfo),
         m_fieldInfoStack(allocator),
-        m_valueStack(allocator)
+        m_valueStack(allocator),
+        m_maxDepth(readLimits.getMaxDepth())
 {}
 
 template <typename ALLOC>
@@ -621,6 +635,10 @@ void BasicZserioTreeCreator<ALLOC>::beginArray(const string<ALLOC>& name)
     }
 
     m_fieldInfoStack.push_back(fieldInfo);
+    if (isTopFieldRecursive())
+    {
+        enterRecursiveField();
+    }
 
     // note that we cannot just call getField() in case that the array is not optional like we do it in
     // setValue() and beginCompound() methods because in case of arrays we would join multiple arrays together
@@ -641,6 +659,10 @@ void BasicZserioTreeCreator<ALLOC>::endArray()
         throw CppRuntimeException("ZserioTreeCreator: Cannot end array in state '") << m_state << "'!";
     }
 
+    if (isTopFieldRecursive())
+    {
+        --m_depth;
+    }
     m_fieldInfoStack.pop_back();
     m_valueStack.pop_back();
     m_state = detail::CreatorState::IN_COMPOUND;
@@ -668,6 +690,10 @@ void BasicZserioTreeCreator<ALLOC>::beginCompound(const string<ALLOC>& name)
     }
 
     m_fieldInfoStack.push_back(fieldInfo);
+    if (isTopFieldRecursive())
+    {
+        enterRecursiveField();
+    }
     if (TypeInfoUtil::hasChoice(parentTypeInfo.getCppType()) || fieldInfo.isOptional)
     {
         // optional field, or field within choice or union -> create the new compound
@@ -696,6 +722,10 @@ void BasicZserioTreeCreator<ALLOC>::endCompound()
         throw CppRuntimeException("ZserioTreeCreator: Cannot end compound, it's an array element!");
     }
 
+    if (isTopFieldRecursive())
+    {
+        --m_depth;
+    }
     m_fieldInfoStack.pop_back();
     m_valueStack.pop_back();
 }
@@ -839,6 +869,28 @@ const BasicFieldInfo<ALLOC>& BasicZserioTreeCreator<ALLOC>::findFieldInfo(
     }
 
     return *found_it;
+}
+
+template <typename ALLOC>
+bool BasicZserioTreeCreator<ALLOC>::isTopFieldRecursive() const
+{
+    // the field on the top of the stack is recursive when its type is the type which contains it
+    const size_t numFields = m_fieldInfoStack.size();
+    const IBasicTypeInfo<ALLOC>& parentTypeInfo =
+            (numFields > 1) ? m_fieldInfoStack[numFields - 2].get().typeInfo : m_typeInfo;
+
+    return m_fieldInfoStack.back().get().typeInfo.getSchemaName() == parentTypeInfo.getSchemaName();
+}
+
+template <typename ALLOC>
+void BasicZserioTreeCreator<ALLOC>::enterRecursiveField()
+{
+    if (m_depth >= m_maxDepth)
+    {
+        m_fieldInfoStack.pop_back();
+        throw CppRuntimeException("ZserioTreeCreator: Depth limit exceeded while creating a recursive type!");
+    }
+    ++m_depth;
 }
 
 template <typename ALLOC>

@@ -136,6 +136,67 @@ public final class SerializeUtil
     }
 
     /**
+     * Deserializes bit buffer to the generated object using specified read limits.
+     * <p>
+     * Example:
+     * <blockquote><pre>
+     * import zserio.runtime.io.SerializeUtil;
+     *
+     * final SomeZserioObject object = new SomeZserioObject();
+     * final BitBuffer bitBuffer = SerializeUtil.serialize(object);
+     * final ReadLimits readLimits = new ReadLimits();
+     * readLimits.setMemoryLimit(256L * 1024 * 1024);
+     * final SomeZserioObject readObject = SerializeUtil.deserialize(SomeZserioObject.class, bitBuffer,
+     *         readLimits);
+     * </pre></blockquote>
+     *
+     * @param <T> Type of generated object.
+     * @param clazz Class instance of the generated object to deserialize.
+     * @param bitBuffer Bit buffer which represents generated object in binary format.
+     * @param readLimits Limits which bound the memory created while reading.
+     * @param arguments Additional arguments needed for reader constructor (optional).
+     *
+     * @return Generated object created from given bit buffer.
+     */
+    public static <T> T deserialize(
+            Class<T> clazz, BitBuffer bitBuffer, ReadLimits readLimits, Object... arguments)
+    {
+        return deserializeFromBytes(clazz, bitBuffer.getBuffer(), readLimits, arguments);
+    }
+
+    /**
+     * Deserializes bit buffer to the generated object using a specified preallocated array size and specified
+     * read limits.
+     * <p>
+     * Example:
+     * <blockquote><pre>
+     * import zserio.runtime.io.SerializeUtil;
+     *
+     * final SomeZserioObject object = new SomeZserioObject();
+     * final BitBuffer bitBuffer = SerializeUtil.serialize(object);
+     * final ReadLimits readLimits = new ReadLimits();
+     * readLimits.setMemoryLimit(256L * 1024 * 1024);
+     * final SomeZserioObject readObject = SerializeUtil.deserialize(SomeZserioObject.class, bitBuffer,
+     *         new SerializeUtil.PreallocatedArraySize(16384), readLimits);
+     * </pre></blockquote>
+     *
+     * @param <T> Type of generated object.
+     * @param clazz Class instance of the generated object to deserialize.
+     * @param bitBuffer Bit buffer which represents generated object in binary format.
+     * @param maxPreallocatedArraySize Maximum size of a preallocated array during reading.
+     * @param readLimits Limits which bound the memory created while reading.
+     * @param arguments Additional arguments needed for reader constructor (optional).
+     *
+     * @return Generated object created from given bit buffer.
+     */
+    public static <T> T deserialize(Class<T> clazz, BitBuffer bitBuffer,
+            PreallocatedArraySize maxPreallocatedArraySize, ReadLimits readLimits, Object... arguments)
+    {
+        return deserializeFromBytes(
+                clazz, bitBuffer.getBuffer(), maxPreallocatedArraySize, readLimits, arguments);
+    }
+
+    /**
      * Serializes generated object to the byte array.
      * <p>
      * Before serialization, the method calls initializeOffsets() on the given zserio object.
@@ -238,6 +299,85 @@ public final class SerializeUtil
     {
         try (final BitStreamReader reader = new ByteArrayBitStreamReader(
                      buffer, maxPreallocatedArraySize.get()))
+        {
+            return deserializeFromReader(clazz, reader, arguments);
+        }
+        catch (IOException exception)
+        {
+            throw new ZserioError("SerializeUtil: " + exception, exception);
+        }
+    }
+
+    /**
+     * Deserializes byte array to the generated object using specified read limits.
+     * <p>
+     * This method can potentially use all bits of the last byte even if not all of them were written during
+     * serialization (because there is no way how to specify exact number of bits). Thus, it could allow reading
+     * behind stream (possibly in case of damaged data).
+     * <p>
+     * Example:
+     * <blockquote><pre>
+     * import zserio.runtime.io.SerializeUtil;
+     *
+     * final SomeZserioObject object = new SomeZserioObject();
+     * final byte[] buffer = SerializeUtil.serializeToBytes(object);
+     * final ReadLimits readLimits = new ReadLimits();
+     * readLimits.setMemoryLimit(256L * 1024 * 1024);
+     * final SomeZserioObject readObject =
+     *         SerializeUtil.deserializeFromBytes(SomeZserioObject.class, buffer, readLimits);
+     * </pre></blockquote>
+     *
+     * @param <T> Type of generated object.
+     * @param clazz Class instance of the generated object to deserialize.
+     * @param buffer Byte array which represents generated object in binary format.
+     * @param readLimits Limits which bound the memory created while reading.
+     * @param arguments Additional arguments needed for reader constructor (optional).
+     *
+     * @return Generated object created from given byte array.
+     */
+    public static <T> T deserializeFromBytes(
+            Class<T> clazz, byte[] buffer, ReadLimits readLimits, Object... arguments)
+    {
+        return deserializeFromBytes(clazz, buffer,
+                new PreallocatedArraySize(ByteArrayBitStreamReader.MAX_PREALLOCATED_ARRAY_SIZE_DEFAULT),
+                readLimits, arguments);
+    }
+
+    /**
+     * Deserializes byte array to the generated object using a specified preallocated array size and specified
+     * read limits.
+     * <p>
+     * This method can potentially use all bits of the last byte even if not all of them were written during
+     * serialization (because there is no way how to specify exact number of bits). Thus, it could allow reading
+     * behind stream (possibly in case of damaged data).
+     * <p>
+     * Example:
+     * <blockquote><pre>
+     * import zserio.runtime.io.SerializeUtil;
+     *
+     * final SomeZserioObject object = new SomeZserioObject();
+     * final byte[] buffer = SerializeUtil.serializeToBytes(object);
+     * final ReadLimits readLimits = new ReadLimits();
+     * readLimits.setMemoryLimit(256L * 1024 * 1024);
+     * final SomeZserioObject readObject =
+     *         SerializeUtil.deserializeFromBytes(SomeZserioObject.class, buffer,
+     *         new SerializeUtil.PreallocatedArraySize(16384), readLimits);
+     * </pre></blockquote>
+     *
+     * @param <T> Type of generated object.
+     * @param clazz Class instance of the generated object to deserialize.
+     * @param buffer Byte array which represents generated object in binary format.
+     * @param maxPreallocatedArraySize Maximum size of a preallocated array during reading.
+     * @param readLimits Limits which bound the memory created while reading.
+     * @param arguments Additional arguments needed for reader constructor (optional).
+     *
+     * @return Generated object created from given byte array.
+     */
+    public static <T> T deserializeFromBytes(Class<T> clazz, byte[] buffer,
+            PreallocatedArraySize maxPreallocatedArraySize, ReadLimits readLimits, Object... arguments)
+    {
+        try (final BitStreamReader reader = new ByteArrayBitStreamReader(
+                     buffer, maxPreallocatedArraySize.get(), readLimits))
         {
             return deserializeFromReader(clazz, reader, arguments);
         }
@@ -367,6 +507,73 @@ public final class SerializeUtil
     }
 
     /**
+     * Deserializes file to the generated object using a file name and specified read limits.
+     * <p>
+     * This is a convenient method for users to easily read given generated object from file.
+     * <p>
+     * Example:
+     * <blockquote><pre>
+     * import zserio.runtime.io.SerializeUtil;
+     *
+     * final String fileName = "FileName.bin";
+     * final SomeZserioObject object = new SomeZserioObject();
+     * SerializeUtil.serializeToFile(object, fileName);
+     * final ReadLimits readLimits = new ReadLimits();
+     * readLimits.setMemoryLimit(256L * 1024 * 1024);
+     * final SomeZserioObject readObject =
+     *         SerializeUtil.deserializeFromFile(SomeZserioObject.class, fileName, readLimits);
+     * </pre></blockquote>
+     *
+     * @param <T> Type of generated object.
+     * @param clazz Class instance of the generated object to deserialize.
+     * @param fileName Name of the file which represents generated object in binary format.
+     * @param readLimits Limits which bound the memory created while reading.
+     * @param arguments Additional arguments needed for reader constructor (optional).
+     *
+     * @return Generated object created from given file contents.
+     */
+    public static <T> T deserializeFromFile(
+            Class<T> clazz, String fileName, ReadLimits readLimits, Object... arguments)
+    {
+        return deserializeFromFile(clazz, new File(fileName), readLimits, arguments);
+    }
+
+    /**
+     * Deserializes file to the generated object using a file name, a specified preallocated array size and
+     * specified read limits.
+     * <p>
+     * This is a convenient method for users to easily read given generated object from file.
+     * <p>
+     * Example:
+     * <blockquote><pre>
+     * import zserio.runtime.io.SerializeUtil;
+     *
+     * final String fileName = "FileName.bin";
+     * final SomeZserioObject object = new SomeZserioObject();
+     * SerializeUtil.serializeToFile(object, fileName);
+     * final ReadLimits readLimits = new ReadLimits();
+     * readLimits.setMemoryLimit(256L * 1024 * 1024);
+     * final SomeZserioObject readObject =
+     *         SerializeUtil.deserializeFromFile(SomeZserioObject.class, fileName,
+     *         new SerializeUtil.PreallocatedArraySize(16384), readLimits);
+     * </pre></blockquote>
+     *
+     * @param <T> Type of generated object.
+     * @param clazz Class instance of the generated object to deserialize.
+     * @param fileName Name of the file which represents generated object in binary format.
+     * @param maxPreallocatedArraySize Maximum size of a preallocated array during reading.
+     * @param readLimits Limits which bound the memory created while reading.
+     * @param arguments Additional arguments needed for reader constructor (optional).
+     *
+     * @return Generated object created from given file contents.
+     */
+    public static <T> T deserializeFromFile(Class<T> clazz, String fileName,
+            PreallocatedArraySize maxPreallocatedArraySize, ReadLimits readLimits, Object... arguments)
+    {
+        return deserializeFromFile(clazz, new File(fileName), maxPreallocatedArraySize, readLimits, arguments);
+    }
+
+    /**
      * Deserializes file to the generated object.
      * <p>
      * This is a convenient method for users to easily read given generated object from file.
@@ -437,6 +644,87 @@ public final class SerializeUtil
             final byte[] fileContent = Files.readAllBytes(file.toPath());
             try (final BitStreamReader reader = new ByteArrayBitStreamReader(
                          fileContent, maxPreallocatedArraySize.get()))
+            {
+                return deserializeFromReader(clazz, reader, arguments);
+            }
+        }
+        catch (IOException exception)
+        {
+            throw new ZserioError("SerializeUtil: " + exception, exception);
+        }
+    }
+
+    /**
+     * Deserializes file to the generated object using specified read limits.
+     * <p>
+     * This is a convenient method for users to easily read given generated object from file.
+     * <p>
+     * Example:
+     * <blockquote><pre>
+     * import zserio.runtime.io.SerializeUtil;
+     *
+     * final File file = new File("FileName.bin");
+     * final SomeZserioObject object = new SomeZserioObject();
+     * SerializeUtil.serializeToFile(object, file);
+     * final ReadLimits readLimits = new ReadLimits();
+     * readLimits.setMemoryLimit(256L * 1024 * 1024);
+     * final SomeZserioObject readObject =
+     *         SerializeUtil.deserializeFromFile(SomeZserioObject.class, file, readLimits);
+     * </pre></blockquote>
+     *
+     * @param <T> Type of generated object.
+     * @param clazz Class instance of the generated object to deserialize.
+     * @param file File which represents generated object in binary format.
+     * @param readLimits Limits which bound the memory created while reading.
+     * @param arguments Additional arguments needed for reader constructor (optional).
+     *
+     * @return Generated object created from given file contents.
+     */
+    public static <T> T deserializeFromFile(
+            Class<T> clazz, File file, ReadLimits readLimits, Object... arguments)
+    {
+        return deserializeFromFile(clazz, file,
+                new PreallocatedArraySize(ByteArrayBitStreamReader.MAX_PREALLOCATED_ARRAY_SIZE_DEFAULT),
+                readLimits, arguments);
+    }
+
+    /**
+     * Deserializes file to the generated object using a specified preallocated array size and specified read
+     * limits.
+     * <p>
+     * This is a convenient method for users to easily read given generated object from file.
+     * <p>
+     * Example:
+     * <blockquote><pre>
+     * import zserio.runtime.io.SerializeUtil;
+     *
+     * final File file = new File("FileName.bin");
+     * final SomeZserioObject object = new SomeZserioObject();
+     * SerializeUtil.serializeToFile(object, file);
+     * final ReadLimits readLimits = new ReadLimits();
+     * readLimits.setMemoryLimit(256L * 1024 * 1024);
+     * final SomeZserioObject readObject =
+     *         SerializeUtil.deserializeFromFile(SomeZserioObject.class, file,
+     *         new SerializeUtil.PreallocatedArraySize(16384), readLimits);
+     * </pre></blockquote>
+     *
+     * @param <T> Type of generated object.
+     * @param clazz Class instance of the generated object to deserialize.
+     * @param file File which represents generated object in binary format.
+     * @param maxPreallocatedArraySize Maximum size of a preallocated array during reading.
+     * @param readLimits Limits which bound the memory created while reading.
+     * @param arguments Additional arguments needed for reader constructor (optional).
+     *
+     * @return Generated object created from given file contents.
+     */
+    public static <T> T deserializeFromFile(Class<T> clazz, File file,
+            PreallocatedArraySize maxPreallocatedArraySize, ReadLimits readLimits, Object... arguments)
+    {
+        try
+        {
+            final byte[] fileContent = Files.readAllBytes(file.toPath());
+            try (final BitStreamReader reader = new ByteArrayBitStreamReader(
+                         fileContent, maxPreallocatedArraySize.get(), readLimits))
             {
                 return deserializeFromReader(clazz, reader, arguments);
             }

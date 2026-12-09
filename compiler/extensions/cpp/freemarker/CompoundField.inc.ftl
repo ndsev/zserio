@@ -76,6 +76,9 @@ ${I}return <@field_member_type_name field/>(::zserio::NullOpt<#if field.holderNe
 
 <#macro compound_read_field_inner field compoundName indent packed>
     <#local I>${""?left_pad(indent * 4)}</#local>
+    <#if is_field_recursive(field)>
+${I}const ::zserio::detail::ReadDepthGuard depthGuard(in);
+    </#if>
     <@compound_read_field_prolog field, compoundName, indent/>
     <#if packed && uses_field_packing_context(field)>
         <#if field.compound?? || field.typeInfo.isBitmask>
@@ -1265,10 +1268,15 @@ ${I}context.${field.getterName}().init<<@array_traits_type_name field/>>(<#rt>
 </#function>
 
 <#function needs_field_read_local_variable field>
-    <#if field.array?? || field.constraint??>
+    <#-- the depth guard of a recursive field is a local variable as well -->
+    <#if field.array?? || field.constraint?? || is_field_recursive(field)>
         <#return true>
     </#if>
     <#return false>
+</#function>
+
+<#function is_field_recursive field>
+    <#return (field.optional?? && field.optional.isRecursive) || (field.array?? && field.array.elementIsRecursive)>
 </#function>
 
 <#function num_extended_fields fieldList>

@@ -309,4 +309,89 @@ public interface BitStreamReader extends Closeable
      * @return Maximum array size used for the initial preallocation during reading.
      */
     int getMaxPreallocatedArraySize();
+
+    /**
+     * Gets the memory limit in bytes for all arrays read by this reader.
+     * <p>
+     * A reader which does not override this method has no memory limit and returns ReadLimits.UNLIMITED.
+     *
+     * @return Memory limit, ReadLimits.UNLIMITED when the limit is switched off.
+     */
+    default long getMemoryLimit()
+    {
+        return ReadLimits.UNLIMITED;
+    }
+
+    /**
+     * Gets the memory in bytes charged against the memory limit so far.
+     * <p>
+     * A reader which does not override this method charges nothing and returns 0.
+     *
+     * @return Charged memory.
+     */
+    default long getMemoryUsed()
+    {
+        return 0;
+    }
+
+    /**
+     * Charges the memory an array read will create against the memory limit.
+     * <p>
+     * Called once per array, before its first element is created. A reader which does not override this method
+     * charges nothing and never refuses an array: it keeps the behaviour of readers from before the memory
+     * limit was introduced. {@link ByteArrayBitStreamReader} overrides it.
+     *
+     * @param numElements Number of array elements.
+     * @param elementSize Size of one array element in memory in bytes.
+     *
+     * @throws IOException When the charged memory would exceed the memory limit.
+     */
+    default void chargeArrayMemory(int numElements, int elementSize) throws IOException
+    {}
+
+    /**
+     * Gets the maximum nesting depth of recursive types.
+     * <p>
+     * A reader which does not override this method has no depth limit and returns ReadLimits.UNLIMITED.
+     *
+     * @return Maximum depth, ReadLimits.UNLIMITED when the limit is switched off.
+     */
+    default long getMaxDepth()
+    {
+        return ReadLimits.UNLIMITED;
+    }
+
+    /**
+     * Gets the current nesting depth of recursive types.
+     * <p>
+     * A reader which does not override this method counts no levels and returns 0.
+     *
+     * @return Number of nesting levels entered and not yet left.
+     */
+    default long getDepth()
+    {
+        return 0;
+    }
+
+    /**
+     * Enters one nesting level of a recursive type.
+     * <p>
+     * Called when the read of a recursive field starts. Each call must be paired with leaveRecursiveRead()
+     * when the read ends, also when it ends by an exception. A reader which does not override this method and
+     * leaveRecursiveRead() counts no levels and never refuses a level: it keeps the behaviour of readers from
+     * before the depth limit was introduced, where only the thread stack bounds the depth. The methods have no
+     * state of their own to count with. {@link ByteArrayBitStreamReader} overrides them.
+     *
+     * @throws IOException When the nesting depth would exceed the maximum depth.
+     */
+    default void enterRecursiveRead() throws IOException
+    {}
+
+    /**
+     * Leaves one nesting level of a recursive type.
+     * <p>
+     * A reader which does not override this method does nothing.
+     */
+    default void leaveRecursiveRead()
+    {}
 }

@@ -1,5 +1,6 @@
 package zserio.extension.python;
 
+import zserio.antlr.ZserioParser;
 import zserio.ast.BitmaskType;
 import zserio.ast.BitmaskValue;
 import zserio.ast.Constant;
@@ -13,6 +14,7 @@ import zserio.ast.Package;
 import zserio.ast.Parameter;
 import zserio.ast.ZserioType;
 import zserio.extension.common.DefaultExpressionFormattingPolicy;
+import zserio.extension.common.DivisorUtil;
 import zserio.extension.common.ExpressionFormattingPolicy;
 import zserio.extension.common.StringEscapeConverter;
 import zserio.extension.common.ZserioExtensionException;
@@ -323,7 +325,17 @@ class PythonExpressionFormattingPolicy implements ExpressionFormattingPolicy
     {
         // simulate behavior from other languages (#718)
         // don't use // division as it is incompatible with other languages (#152)
-        if (expr.getExprType() == Expression.ExpressionType.INTEGER)
+        final boolean isInteger = expr.getExprType() == Expression.ExpressionType.INTEGER;
+        if (needsCheckedDivision(expr))
+        {
+            importCollector.importPackage("zserio");
+            if (isInteger)
+                return new BinaryExpressionFormatting("(int)(" + PYTHON_CHECKED_DIVIDE, ", ", "))");
+            else
+                return new BinaryExpressionFormatting(PYTHON_CHECKED_DIVIDE, ", ", ")");
+        }
+
+        if (isInteger)
             return new BinaryExpressionFormatting("(int)(", " / ", ")");
         else
             return new BinaryExpressionFormatting(" / ");
@@ -332,6 +344,12 @@ class PythonExpressionFormattingPolicy implements ExpressionFormattingPolicy
     @Override
     public BinaryExpressionFormatting getModulo(Expression expr)
     {
+        if (needsCheckedDivision(expr))
+        {
+            importCollector.importPackage("zserio");
+            return new BinaryExpressionFormatting(PYTHON_CHECKED_MODULO, ", ", ")");
+        }
+
         return new BinaryExpressionFormatting(" % ");
     }
 
@@ -394,6 +412,34 @@ class PythonExpressionFormattingPolicy implements ExpressionFormattingPolicy
             result.append(getAccessPrefix());
 
         result.append(AccessorNameFormatter.getPropertyName(param));
+    }
+
+    private static boolean needsCheckedDivision(Expression expr)
+    {
+        // integer and floating point division and modulo by zero raise ZeroDivisionError in Python, so only
+        // an expression which reads no data, a known divisor or a floating point literal divisor which is not
+        // zero keeps the plain operator
+        final Expression divisorExpr = expr.op2();
+        if (DivisorUtil.keepsPlainOperator(expr, false))
+            return false;
+
+        return !isNonZeroFloatLiteral(divisorExpr);
+    }
+
+    private static boolean isNonZeroFloatLiteral(Expression expr)
+    {
+        if (expr.getType() != ZserioParser.FLOAT_LITERAL && expr.getType() != ZserioParser.DOUBLE_LITERAL)
+            return false;
+
+        try
+        {
+            // Java accepts the float suffix of zserio float literals
+            return Double.parseDouble(expr.getText()) != 0.0;
+        }
+        catch (NumberFormatException exception)
+        {
+            return false;
+        }
     }
 
     private void formatEnumItem(StringBuilder result, boolean isMostLeftId, EnumItem enumItem,
@@ -522,4 +568,7 @@ class PythonExpressionFormattingPolicy implements ExpressionFormattingPolicy
     private static final String PYTHON_PROPERTY_ASSIGNMENT = " = value";
 
     private static final String PYTHON_SELF_PREFIX = "self.";
+
+    private static final String PYTHON_CHECKED_DIVIDE = "zserio.checkeddivision.checked_divide(";
+    private static final String PYTHON_CHECKED_MODULO = "zserio.checkeddivision.checked_modulo(";
 }

@@ -21,6 +21,20 @@ inline constexpr size_t alignTo(size_t alignmentValue, size_t bitPosition)
             : bitPosition;
 }
 
+/**
+ * Converts the bit size to the number of bytes which hold it, rounded up.
+ *
+ * Unlike "(bitSize + 7) / 8", the conversion cannot wrap around, so it is exact for every bit size.
+ *
+ * \param bitSize Size in bits to convert.
+ *
+ * \return Size in bytes.
+ */
+inline constexpr size_t bitSizeToByteSize(size_t bitSize)
+{
+    return bitSize / 8 + (bitSize % 8 != 0 ? 1 : 0);
+}
+
 } // namespace zserio
 
 #endif // ifndef ZSERIO_BITPOSITION_UTIL_H_INC

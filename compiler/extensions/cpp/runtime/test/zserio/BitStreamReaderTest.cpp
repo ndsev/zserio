@@ -1,7 +1,10 @@
 #include <array>
 #include <cstring>
+#include <limits>
+#include <vector>
 
 #include "gtest/gtest.h"
+#include "zserio/BitBuffer.h"
 #include "zserio/BitStreamReader.h"
 #include "zserio/CppRuntimeException.h"
 
@@ -50,6 +53,29 @@ TEST_F(BitStreamReaderTest, spanConstructorWithBitSize)
     ASSERT_EQ(0x40, reader.readBits(7));
 
     ASSERT_THROW(reader.readBits(1), CppRuntimeException);
+}
+
+TEST_F(BitStreamReaderTest, bitSizesInLastByte)
+{
+    const std::array<const uint8_t, 3> data = {0xAE, 0xEA, 0x81};
+    for (size_t bitSize = 17; bitSize <= 24; ++bitSize)
+    {
+        SCOPED_TRACE(bitSize);
+        const uint8_t numLastBits = static_cast<uint8_t>(bitSize - 16);
+        const uint32_t lastBits = static_cast<uint32_t>(data[2]) >> (8U - numLastBits);
+
+        BitStreamReader spanReader(Span<const uint8_t>(data), bitSize);
+        ASSERT_EQ(bitSize, spanReader.getBufferBitSize());
+        ASSERT_EQ(0xAEEA, spanReader.readBits(16));
+        ASSERT_EQ(lastBits, spanReader.readBits(numLastBits));
+        ASSERT_THROW(spanReader.readBits(1), CppRuntimeException);
+
+        BitStreamReader bitsTagReader(data.data(), bitSize, BitsTag());
+        ASSERT_EQ(bitSize, bitsTagReader.getBufferBitSize());
+        ASSERT_EQ(0xAEEA, bitsTagReader.readBits(16));
+        ASSERT_EQ(lastBits, bitsTagReader.readBits(numLastBits));
+        ASSERT_THROW(bitsTagReader.readBits(1), CppRuntimeException);
+    }
 }
 
 TEST_F(BitStreamReaderTest, bitBufferConstructor)
@@ -184,6 +210,228 @@ TEST_F(BitStreamReaderTest, invalidVarSize)
     ASSERT_THROW(reader.readString(), CppRuntimeException);
     reader.setBitPosition(0);
     ASSERT_THROW(reader.readBitBuffer(), CppRuntimeException);
+}
+
+TEST_F(BitStreamReaderTest, defaultMemoryLimit)
+{
+    ASSERT_EQ(ReadLimits().getMemoryLimit(m_byteBuffer.size()), m_reader.getMemoryLimit());
+    ASSERT_EQ(ReadLimits::DEFAULT_MEMORY_LIMIT_MIN, m_reader.getMemoryLimit());
+    ASSERT_EQ(0, m_reader.getMemoryUsed());
+
+    const size_t bigBufferSize = static_cast<size_t>(
+            ReadLimits::DEFAULT_MEMORY_LIMIT_MIN / ReadLimits::DEFAULT_MEMORY_LIMIT_FACTOR + 1);
+    const std::vector<uint8_t> bigBuffer(bigBufferSize);
+    BitStreamReader reader(bigBuffer.data(), bigBuffer.size());
+    ASSERT_EQ(ReadLimits::DEFAULT_MEMORY_LIMIT_FACTOR * bigBufferSize, reader.getMemoryLimit());
+}
+
+TEST_F(BitStreamReaderTest, constructorsWithReadLimits)
+{
+    ReadLimits readLimits;
+    readLimits.setMemoryLimit(1000);
+    const std::array<uint8_t, 3> data = {0xAE, 0xEA, 0x80};
+
+    {
+        BitStreamReader reader(data.data(), data.size(), ArrayPreallocation(), readLimits);
+        ASSERT_EQ(1000, reader.getMemoryLimit());
+        ASSERT_EQ(0xAEEA80, reader.readBits(24));
+    }
+    {
+        BitStreamReader reader(Span<const uint8_t>(data), ArrayPreallocation(), readLimits);
+        ASSERT_EQ(1000, reader.getMemoryLimit());
+        ASSERT_EQ(0xAEEA80, reader.readBits(24));
+    }
+    {
+        BitStreamReader reader(Span<const uint8_t>(data), 17, ArrayPreallocation(), readLimits);
+        ASSERT_EQ(1000, reader.getMemoryLimit());
+        ASSERT_EQ(17, reader.getBufferBitSize());
+    }
+    {
+        BitStreamReader reader(data.data(), 17, BitsTag(), ArrayPreallocation(), readLimits);
+        ASSERT_EQ(1000, reader.getMemoryLimit());
+        ASSERT_EQ(17, reader.getBufferBitSize());
+    }
+    {
+        const BitBuffer bitBuffer(data.data(), 17);
+        BitStreamReader reader(bitBuffer, ArrayPreallocation(1024), readLimits);
+        ASSERT_EQ(1000, reader.getMemoryLimit());
+        ASSERT_EQ(1024, reader.getMaxArrayPreallocation());
+        ASSERT_EQ(17, reader.getBufferBitSize());
+    }
+
+    readLimits.setMemoryLimit(ReadLimits::UNLIMITED);
+    BitStreamReader reader(data.data(), data.size(), ArrayPreallocation(), readLimits);
+    ASSERT_EQ(ReadLimits::UNLIMITED, reader.getMemoryLimit());
+}
+
+TEST_F(BitStreamReaderTest, chargeArrayMemory)
+{
+    ReadLimits readLimits;
+    readLimits.setMemoryLimit(100);
+    BitStreamReader reader(m_byteBuffer.data(), m_byteBuffer.size(), ArrayPreallocation(), readLimits);
+
+    reader.chargeArrayMemory(10, 4);
+    ASSERT_EQ(40, reader.getMemoryUsed());
+    reader.chargeArrayMemory(0, 4);
+    ASSERT_EQ(40, reader.getMemoryUsed());
+    reader.chargeArrayMemory(1000, 0);
+    ASSERT_EQ(40, reader.getMemoryUsed());
+    reader.chargeArrayMemory(15, 4);
+    ASSERT_EQ(100, reader.getMemoryUsed());
+
+    // the charge is not changed by setting the bit position back
+    reader.setBitPosition(0);
+    ASSERT_EQ(100, reader.getMemoryUsed());
+
+    try
+    {
+        reader.chargeArrayMemory(1, 1);
+        FAIL() << "Expected CppRuntimeException!";
+    }
+    catch (const CppRuntimeException& exception)
+    {
+        ASSERT_STREQ("BitStreamReader: Memory limit exceeded while reading an array!", exception.what());
+    }
+    ASSERT_EQ(100, reader.getMemoryUsed());
+}
+
+TEST_F(BitStreamReaderTest, chargeArrayMemoryUnlimited)
+{
+    ReadLimits readLimits;
+    readLimits.setMemoryLimit(ReadLimits::UNLIMITED);
+    BitStreamReader reader(m_byteBuffer.data(), m_byteBuffer.size(), ArrayPreallocation(), readLimits);
+
+    const size_t maxSize = std::numeric_limits<size_t>::max();
+    reader.chargeArrayMemory(maxSize, 1);
+    ASSERT_EQ(static_cast<uint64_t>(maxSize), reader.getMemoryUsed());
+}
+
+TEST_F(BitStreamReaderTest, defaultMaxDepth)
+{
+    ASSERT_EQ(ReadLimits::DEFAULT_MAX_DEPTH, m_reader.getMaxDepth());
+    ASSERT_EQ(0, m_reader.getDepth());
+}
+
+TEST_F(BitStreamReaderTest, constructorsWithMaxDepth)
+{
+    ReadLimits readLimits;
+    readLimits.setMaxDepth(10);
+    const std::array<uint8_t, 3> data = {0xAE, 0xEA, 0x80};
+
+    {
+        BitStreamReader reader(data.data(), data.size(), ArrayPreallocation(), readLimits);
+        ASSERT_EQ(10, reader.getMaxDepth());
+    }
+    {
+        BitStreamReader reader(Span<const uint8_t>(data), ArrayPreallocation(), readLimits);
+        ASSERT_EQ(10, reader.getMaxDepth());
+    }
+    {
+        BitStreamReader reader(Span<const uint8_t>(data), 17, ArrayPreallocation(), readLimits);
+        ASSERT_EQ(10, reader.getMaxDepth());
+    }
+    {
+        BitStreamReader reader(data.data(), 17, BitsTag(), ArrayPreallocation(), readLimits);
+        ASSERT_EQ(10, reader.getMaxDepth());
+    }
+    {
+        const BitBuffer bitBuffer(data.data(), 17);
+        BitStreamReader reader(bitBuffer, ArrayPreallocation(), readLimits);
+        ASSERT_EQ(10, reader.getMaxDepth());
+    }
+
+    readLimits.setMaxDepth(ReadLimits::UNLIMITED);
+    BitStreamReader reader(data.data(), data.size(), ArrayPreallocation(), readLimits);
+    ASSERT_EQ(ReadLimits::UNLIMITED, reader.getMaxDepth());
+}
+
+TEST_F(BitStreamReaderTest, recursiveReadZeroMaxDepth)
+{
+    ReadLimits readLimits;
+    readLimits.setMaxDepth(0);
+    BitStreamReader reader(m_byteBuffer.data(), m_byteBuffer.size(), ArrayPreallocation(), readLimits);
+
+    ASSERT_EQ(0, reader.getMaxDepth());
+    ASSERT_THROW(reader.enterRecursiveRead(), CppRuntimeException);
+    ASSERT_EQ(0, reader.getDepth());
+}
+
+TEST_F(BitStreamReaderTest, recursiveRead)
+{
+    ReadLimits readLimits;
+    readLimits.setMaxDepth(2);
+    BitStreamReader reader(m_byteBuffer.data(), m_byteBuffer.size(), ArrayPreallocation(), readLimits);
+
+    reader.enterRecursiveRead();
+    ASSERT_EQ(1, reader.getDepth());
+    reader.enterRecursiveRead();
+    ASSERT_EQ(2, reader.getDepth());
+
+    try
+    {
+        reader.enterRecursiveRead();
+        FAIL() << "Expected CppRuntimeException!";
+    }
+    catch (const CppRuntimeException& exception)
+    {
+        ASSERT_STREQ("BitStreamReader: Depth limit exceeded while reading a recursive type!", exception.what());
+    }
+    ASSERT_EQ(2, reader.getDepth());
+
+    reader.leaveRecursiveRead();
+    ASSERT_EQ(1, reader.getDepth());
+    reader.enterRecursiveRead();
+    ASSERT_EQ(2, reader.getDepth());
+    reader.leaveRecursiveRead();
+    reader.leaveRecursiveRead();
+    ASSERT_EQ(0, reader.getDepth());
+}
+
+TEST_F(BitStreamReaderTest, recursiveReadUnlimited)
+{
+    ReadLimits readLimits;
+    readLimits.setMaxDepth(ReadLimits::UNLIMITED);
+    BitStreamReader reader(m_byteBuffer.data(), m_byteBuffer.size(), ArrayPreallocation(), readLimits);
+
+    // more levels than the shipped default allows
+    const size_t numLevels = 300;
+    for (size_t i = 0; i < numLevels; ++i)
+    {
+        reader.enterRecursiveRead();
+    }
+    ASSERT_EQ(numLevels, reader.getDepth());
+    for (size_t i = 0; i < numLevels; ++i)
+    {
+        reader.leaveRecursiveRead();
+    }
+    ASSERT_EQ(0, reader.getDepth());
+}
+
+TEST_F(BitStreamReaderTest, readDepthGuard)
+{
+    ReadLimits readLimits;
+    readLimits.setMaxDepth(1);
+    BitStreamReader reader(m_byteBuffer.data(), m_byteBuffer.size(), ArrayPreallocation(), readLimits);
+
+    {
+        detail::ReadDepthGuard guard(reader);
+        ASSERT_EQ(1, reader.getDepth());
+        ASSERT_THROW(detail::ReadDepthGuard innerGuard(reader), CppRuntimeException);
+        ASSERT_EQ(1, reader.getDepth());
+    }
+    ASSERT_EQ(0, reader.getDepth());
+
+    // the level is left also when the read ends by an exception
+    try
+    {
+        detail::ReadDepthGuard guard(reader);
+        reader.setBitPosition(m_byteBuffer.size() * 8 - 8);
+        reader.readBits(32);
+        FAIL() << "Expected CppRuntimeException!";
+    }
+    catch (const CppRuntimeException&)
+    {}
+    ASSERT_EQ(0, reader.getDepth());
 }
 
 } // namespace zserio

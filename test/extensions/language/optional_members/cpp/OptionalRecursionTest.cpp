@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 
 #include "gtest/gtest.h"
@@ -5,6 +6,7 @@
 #include "zserio/BitStreamReader.h"
 #include "zserio/BitStreamWriter.h"
 #include "zserio/RebindAlloc.h"
+#include "zserio/SerializeUtil.h"
 
 namespace optional_members
 {
@@ -274,6 +276,55 @@ TEST_F(OptionalRecursionTest, writeBlock12)
 
     Block readBlock12_2(reader2, static_cast<uint8_t>(BLOCK1_DATA.size()));
     ASSERT_EQ(block12, readBlock12_2);
+}
+
+namespace
+{
+
+// a chain of blocks with one data byte each, the given number of blocks nested in the first one
+Block createBlockChain(size_t numNestedBlocks)
+{
+    Block block;
+    block.setDataBytes(vector_type<uint8_t>{0});
+    block.setBlockTerminator(0);
+    for (size_t i = 0; i < numNestedBlocks; ++i)
+    {
+        Block parent;
+        parent.setDataBytes(vector_type<uint8_t>{static_cast<uint8_t>(i + 1)});
+        parent.setBlockTerminator(1);
+        parent.setNextData(std::move(block));
+        block = std::move(parent);
+    }
+
+    return block;
+}
+
+} // namespace
+
+TEST_F(OptionalRecursionTest, readMaxDepth)
+{
+    // each nested block is one level
+    const size_t numNestedBlocks = 10;
+    Block block = createBlockChain(numNestedBlocks);
+    const auto buffer = zserio::serialize(block, static_cast<uint8_t>(1));
+
+    zserio::ReadLimits readLimits;
+    readLimits.setMaxDepth(numNestedBlocks);
+    ASSERT_EQ(block, zserio::deserialize<Block>(buffer, readLimits, static_cast<uint8_t>(1)));
+
+    readLimits.setMaxDepth(numNestedBlocks - 1);
+    ASSERT_THROW(zserio::deserialize<Block>(buffer, readLimits, static_cast<uint8_t>(1)),
+            zserio::CppRuntimeException);
+}
+
+TEST_F(OptionalRecursionTest, readDefaultMaxDepth)
+{
+    // at most 300 levels, so that a runtime built without a depth limit does not build an endless chain
+    const size_t numLevels =
+            static_cast<size_t>(std::min<uint64_t>(zserio::ReadLimits::DEFAULT_MAX_DEPTH, 300));
+    Block block = createBlockChain(numLevels);
+    const auto buffer = zserio::serialize(block, static_cast<uint8_t>(1));
+    ASSERT_EQ(block, zserio::deserialize<Block>(buffer, static_cast<uint8_t>(1)));
 }
 
 } // namespace optional_recursion

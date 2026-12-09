@@ -7,6 +7,15 @@ bugprone-signed-char-misuse:src/zserio/DeltaContext.h:212
 bugprone-signed-char-misuse:src/zserio/DeltaContext.h:342
 bugprone-signed-char-misuse:src/zserio/DeltaContext.h:369
 
+# The checked division converts both operands to the type of the result, as the plain operator does, so
+# a 'signed char' operand is intentionally converted to 'int'. Its test compares with the same conversion.
+bugprone-signed-char-misuse:src/zserio/CheckedDivision.h:87
+bugprone-signed-char-misuse:src/zserio/CheckedDivision.h:88
+bugprone-signed-char-misuse:src/zserio/CheckedDivision.h:121
+bugprone-signed-char-misuse:src/zserio/CheckedDivision.h:122
+bugprone-signed-char-misuse:test/zserio/CheckedDivisionTest.cpp:27
+bugprone-signed-char-misuse:test/zserio/CheckedDivisionTest.cpp:28
+
 # This is necessary for implementation of low level implementation of Span and StringView to mimic standard
 # C++17 'std::span' and 'std::string_view' abstractions.
 cppcoreguidelines-avoid-c-arrays:src/zserio/Span.h:114
@@ -24,6 +33,16 @@ cppcoreguidelines-avoid-non-const-global-variables:src/zserio/pmr/MemoryResource
 # This must be preprocessor define because version is checked during compilation time.
 cppcoreguidelines-macro-usage:src/zserio/CppRuntimeVersion.h:8
 
+# These must be preprocessor defines to set the default read limits when the runtime library is built.
+cppcoreguidelines-macro-usage:src/zserio/ReadLimits.cpp:8
+cppcoreguidelines-macro-usage:src/zserio/ReadLimits.cpp:12
+cppcoreguidelines-macro-usage:src/zserio/ReadLimits.cpp:17
+
+# The test sets the same defines outside of the runtime library to show that they do not change the defaults.
+cppcoreguidelines-macro-usage:test/zserio/ReadLimitsDefinitionsTest.cpp:3
+cppcoreguidelines-macro-usage:test/zserio/ReadLimitsDefinitionsTest.cpp:4
+cppcoreguidelines-macro-usage:test/zserio/ReadLimitsDefinitionsTest.cpp:5
+
 # This is necessary for implementation of low level implementation of AnyHolder to mimic standard C++17 'any'
 # abstraction.
 cppcoreguidelines-pro-type-union-access:src/zserio/AnyHolder.h
@@ -32,9 +51,9 @@ cppcoreguidelines-pro-type-union-access:src/zserio/AnyHolder.h
 # is a raw pointer (e.g. 'const char*').
 cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/AnyHolder.h:60
 cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/CppRuntimeException.h:200
-cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/ZserioTreeCreator.h:382
-cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/ZserioTreeCreator.h:384
-cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/ZserioTreeCreator.h:386
+cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/ZserioTreeCreator.h:383
+cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/ZserioTreeCreator.h:385
+cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/ZserioTreeCreator.h:387
 # This is necessary for implementation of low level implementation of Span and StringView to mimic standard
 # C++17 'std::span' and 'std::string_view' abstractions.
 cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/Span.h:115
@@ -42,8 +61,8 @@ cppcoreguidelines-pro-bounds-array-to-pointer-decay:src/zserio/StringView.h:932
 
 # The following is filtered out because bounds are checked naturally by implementation. Therefore method 'at'
 # would only bring the performance drop.
-cppcoreguidelines-pro-bounds-constant-array-index:src/zserio/BitStreamReader.cpp:301
-cppcoreguidelines-pro-bounds-constant-array-index:src/zserio/BitStreamReader.cpp:315
+cppcoreguidelines-pro-bounds-constant-array-index:src/zserio/BitStreamReader.cpp:302
+cppcoreguidelines-pro-bounds-constant-array-index:src/zserio/BitStreamReader.cpp:316
 cppcoreguidelines-pro-bounds-constant-array-index:src/zserio/BitStreamWriter.cpp:357
 cppcoreguidelines-pro-bounds-constant-array-index:src/zserio/BitStreamWriter.cpp:368
 cppcoreguidelines-pro-bounds-constant-array-index:src/zserio/BitStreamWriter.cpp:379
@@ -68,7 +87,7 @@ cppcoreguidelines-pro-bounds-constant-array-index:src/zserio/TypeInfo.h:1522
 
 # This is necessary for implementation of deprecated constructor which accepts raw pointer. Constructor
 # with raw pointer cannot be removed because of backward compatibility.
-cppcoreguidelines-pro-bounds-pointer-arithmetic:src/zserio/BitBuffer.h:275
+cppcoreguidelines-pro-bounds-pointer-arithmetic:src/zserio/BitBuffer.h:276
 
 # This is false positive, the member is initialized.
 cppcoreguidelines-pro-type-member-init:src/zserio/BitStreamWriter.h:70
@@ -94,7 +113,7 @@ cppcoreguidelines-pro-type-reinterpret-cast:src/zserio/ValidationSqliteUtil.h:10
 fuchsia-multiple-inheritance:src/zserio/Reflectable.h:2026
 
 # Strong type class wrapper should use implicit conversion.
-google-explicit-constructor:src/zserio/BitStreamReader.h:43
+google-explicit-constructor:src/zserio/BitStreamReader.h:44
 
 # This is necessary for implementation of low level implementation to mimic standard C++17 abstractions.
 google-explicit-constructor:src/zserio/OptionalHolder.h:231
@@ -130,10 +149,10 @@ misc-no-recursion:src/zserio/Reflectable.h:1988
 misc-no-recursion:src/zserio/Walker.h:74
 misc-no-recursion:src/zserio/Walker.h:75
 misc-no-recursion:src/zserio/Walker.h:76
-misc-no-recursion:src/zserio/ZserioTreeCreator.h:26
-misc-no-recursion:src/zserio/ZserioTreeCreator.h:219
-misc-no-recursion:src/zserio/ZserioTreeCreator.h:348
-misc-no-recursion:src/zserio/ZserioTreeCreator.h:355
+misc-no-recursion:src/zserio/ZserioTreeCreator.h:27
+misc-no-recursion:src/zserio/ZserioTreeCreator.h:220
+misc-no-recursion:src/zserio/ZserioTreeCreator.h:349
+misc-no-recursion:src/zserio/ZserioTreeCreator.h:356
 
 # False positive, this is a template method.
 modernize-use-equals-default:src/zserio/Span.h:82
@@ -152,8 +171,8 @@ cppcoreguidelines-avoid-c-arrays:test/zserio/SpanTest.cpp:45
 cppcoreguidelines-avoid-c-arrays:test/zserio/StringViewTest.cpp:769
 
 # Intentional tests.
-cppcoreguidelines-pro-bounds-pointer-arithmetic:test/zserio/BitBufferTest.cpp:377
-cppcoreguidelines-pro-bounds-pointer-arithmetic:test/zserio/BitBufferTest.cpp:391
+cppcoreguidelines-pro-bounds-pointer-arithmetic:test/zserio/BitBufferTest.cpp:401
+cppcoreguidelines-pro-bounds-pointer-arithmetic:test/zserio/BitBufferTest.cpp:415
 cppcoreguidelines-pro-bounds-pointer-arithmetic:test/zserio/SpanTest.cpp:34
 cppcoreguidelines-pro-bounds-pointer-arithmetic:test/zserio/SpanTest.cpp:38
 cppcoreguidelines-pro-bounds-pointer-arithmetic:test/zserio/StringViewTest.cpp:81

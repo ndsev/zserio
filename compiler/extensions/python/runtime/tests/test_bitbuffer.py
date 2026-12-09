@@ -28,6 +28,13 @@ class BitStreamReaderTest(unittest.TestCase):
         with self.assertRaises(PythonRuntimeException):
             BitBuffer(bytes([1]), out_of_range_bitsize)  # throws!
 
+    def test_bitsizes_in_last_byte(self):
+        buffer = bytes([0xAB, 0xCD, 0xEF])
+        for bitsize in range(17, 25):
+            bitbuffer = BitBuffer(buffer, bitsize)
+            self.assertEqual(bitsize, bitbuffer.bitsize)
+            self.assertEqual(len(buffer), len(bitbuffer.buffer))
+
     def test_eq(self):
         bitsize = 11
         bitbuffer1 = BitBuffer(bytes([0xAB, 0xE0]), bitsize)

@@ -1,6 +1,7 @@
 #include <array>
 #include <limits>
 
+#include "zserio/BitPositionUtil.h"
 #include "zserio/BitStreamReader.h"
 #include "zserio/CppRuntimeException.h"
 #include "zserio/FloatUtil.h"
@@ -355,14 +356,18 @@ inline uint64_t readBits64Impl(ReaderContext& ctx, uint8_t numBits)
 
 } // namespace
 
-BitStreamReader::ReaderContext::ReaderContext(
-        Span<const uint8_t> readBuffer, size_t readBufferBitSize, size_t maxArrayPrealloc) :
+BitStreamReader::ReaderContext::ReaderContext(Span<const uint8_t> readBuffer, size_t readBufferBitSize,
+        size_t maxArrayPrealloc, const ReadLimits& readLimits) :
         buffer(readBuffer),
         bufferBitSize(readBufferBitSize),
         cache(0),
         cacheNumBits(0),
         bitIndex(0),
-        maxArrayPreallocation(maxArrayPrealloc)
+        maxArrayPreallocation(maxArrayPrealloc),
+        memoryLimit(readLimits.getMemoryLimit(readBuffer.size())),
+        memoryUsed(0),
+        maxDepth(readLimits.getMaxDepth()),
+        depth(0)
 {
     if (buffer.size() > MAX_BUFFER_SIZE)
     {
@@ -371,30 +376,38 @@ BitStreamReader::ReaderContext::ReaderContext(
     }
 }
 
-BitStreamReader::BitStreamReader(
-        const uint8_t* buffer, size_t bufferByteSize, ArrayPreallocation maxArrayPrealloc) :
-        BitStreamReader(Span<const uint8_t>(buffer, bufferByteSize), maxArrayPrealloc)
-{}
-
-BitStreamReader::BitStreamReader(Span<const uint8_t> buffer, ArrayPreallocation maxArrayPrealloc) :
-        m_context(buffer, buffer.size() * 8, maxArrayPrealloc)
+BitStreamReader::BitStreamReader(const uint8_t* buffer, size_t bufferByteSize,
+        ArrayPreallocation maxArrayPrealloc, const ReadLimits& readLimits) :
+        BitStreamReader(Span<const uint8_t>(buffer, bufferByteSize), maxArrayPrealloc, readLimits)
 {}
 
 BitStreamReader::BitStreamReader(
-        Span<const uint8_t> buffer, size_t bufferBitSize, ArrayPreallocation maxArrayPrealloc) :
-        m_context(buffer, bufferBitSize, maxArrayPrealloc)
+        Span<const uint8_t> buffer, ArrayPreallocation maxArrayPrealloc, const ReadLimits& readLimits) :
+        m_context(buffer, buffer.size() * 8, maxArrayPrealloc, readLimits)
+{}
+
+BitStreamReader::BitStreamReader(Span<const uint8_t> buffer, size_t bufferBitSize,
+        ArrayPreallocation maxArrayPrealloc, const ReadLimits& readLimits) :
+        m_context(buffer, bufferBitSize, maxArrayPrealloc, readLimits)
 {
-    if (buffer.size() < (bufferBitSize + 7) / 8)
+    const size_t byteSize = bitSizeToByteSize(bufferBitSize);
+    if (buffer.size() < byteSize)
     {
         throw CppRuntimeException("BitStreamReader: Wrong buffer bit size ('")
-                << buffer.size() << "' < '" << (bufferBitSize + 7) / 8 << "')!";
+                << buffer.size() << "' < '" << byteSize << "')!";
     }
 }
 
-BitStreamReader::BitStreamReader(
-        const uint8_t* buffer, size_t bufferBitSize, BitsTag, ArrayPreallocation maxArrayPrealloc) :
-        m_context(Span<const uint8_t>(buffer, (bufferBitSize + 7) / 8), bufferBitSize, maxArrayPrealloc)
+BitStreamReader::BitStreamReader(const uint8_t* buffer, size_t bufferBitSize, BitsTag,
+        ArrayPreallocation maxArrayPrealloc, const ReadLimits& readLimits) :
+        m_context(Span<const uint8_t>(buffer, bitSizeToByteSize(bufferBitSize)), bufferBitSize,
+                maxArrayPrealloc, readLimits)
 {}
+
+void BitStreamReader::throwDepthLimitExceeded()
+{
+    throw CppRuntimeException("BitStreamReader: Depth limit exceeded while reading a recursive type!");
+}
 
 uint32_t BitStreamReader::readBits(uint8_t numBits)
 {
