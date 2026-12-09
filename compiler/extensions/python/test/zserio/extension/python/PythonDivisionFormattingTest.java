@@ -56,8 +56,25 @@ public class PythonDivisionFormattingTest
     {
         assertReturns("by_literal", "(int)(self._value_ / 2)");
         assertReturns("by_constant", "(int)(self._value_ / division_formatting.divisor.DIVISOR)");
-        assertReturns("by_minus_one_constant", "(int)(self._value_ / division_formatting.minus_one.MINUS_ONE)");
+        assertReturns("by_qualified_constant", "(int)(self._value_ / division_formatting.divisor.DIVISOR)");
+        assertReturns(
+                "by_alias_constant", "(int)(self._value_ / division_formatting.alias_divisor.ALIAS_DIVISOR)");
+        assertReturns("by_subtype_constant",
+                "(int)(self._value_ / division_formatting.subtype_divisor.SUBTYPE_DIVISOR)");
         assertReturns("by_float_literal", "self._value_ / 2.5");
+    }
+
+    @Test
+    public void constantDefinedByCompositeExpressionIsChecked()
+    {
+        assertReturns("by_composite_constant",
+                "(int)(" + CHECKED_DIVIDE +
+                        "self._value_, division_formatting.composite_divisor.COMPOSITE_DIVISOR))");
+        assertReturns("by_unfolded_constant",
+                "(int)(" + CHECKED_DIVIDE +
+                        "self._value_, division_formatting.unfolded_divisor.UNFOLDED_DIVISOR))");
+        assertReturns("by_minus_one_constant",
+                "(int)(" + CHECKED_DIVIDE + "self._value_, division_formatting.minus_one.MINUS_ONE))");
     }
 
     @Test
@@ -112,6 +129,11 @@ public class PythonDivisionFormattingTest
             + "const int32 DIVISOR = 4;\n"
             + "const int32 MINUS_ONE = -1;\n"
             + "const bool FLAG = true;\n"
+            + "const int32 ALIAS_DIVISOR = DIVISOR;\n"
+            + "const int32 COMPOSITE_DIVISOR = DIVISOR * 2;\n"
+            + "const int32 UNFOLDED_DIVISOR = FLAG ? 2 : 4;\n"
+            + "subtype int32 DivisorType;\n"
+            + "const DivisorType SUBTYPE_DIVISOR = 4;\n"
             + "const int32 CONSTANT_BY_MINUS_ONE = 100 / MINUS_ONE;\n"
             + "const int32 CONSTANT_BY_CONDITIONAL = 100 / (FLAG ? 3 : 5);\n"
             + "struct Divisions(int32 parameter)\n"
@@ -120,6 +142,11 @@ public class PythonDivisionFormattingTest
             + "    int32 divisor;\n"
             + "    function int32 byLiteral() { return value / 2; }\n"
             + "    function int32 byConstant() { return value / DIVISOR; }\n"
+            + "    function int32 byQualifiedConstant() { return value / division_formatting.DIVISOR; }\n"
+            + "    function int32 byAliasConstant() { return value / ALIAS_DIVISOR; }\n"
+            + "    function int32 bySubtypeConstant() { return value / SUBTYPE_DIVISOR; }\n"
+            + "    function int32 byCompositeConstant() { return value / COMPOSITE_DIVISOR; }\n"
+            + "    function int32 byUnfoldedConstant() { return value / UNFOLDED_DIVISOR; }\n"
             + "    function int32 byMinusOneConstant() { return value / MINUS_ONE; }\n"
             + "    function float64 byFloatLiteral() { return value / 2.5; }\n"
             + "    function int32 byNegatedLiteral() { return value / -2; }\n"
