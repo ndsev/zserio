@@ -390,10 +390,11 @@ BitStreamReader::BitStreamReader(Span<const uint8_t> buffer, size_t bufferBitSiz
         ArrayPreallocation maxArrayPrealloc, const ReadLimits& readLimits) :
         m_context(buffer, bufferBitSize, maxArrayPrealloc, readLimits)
 {
-    if (buffer.size() < bitSizeToByteSize(bufferBitSize))
+    const size_t byteSize = bitSizeToByteSize(bufferBitSize);
+    if (buffer.size() < byteSize)
     {
         throw CppRuntimeException("BitStreamReader: Wrong buffer bit size ('")
-                << buffer.size() << "' < '" << bitSizeToByteSize(bufferBitSize) << "')!";
+                << buffer.size() << "' < '" << byteSize << "')!";
     }
 }
 
