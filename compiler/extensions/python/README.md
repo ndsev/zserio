@@ -368,9 +368,9 @@ A division or modulo keeps the plain operator when
 
 - neither operand reads data, so it contains no field, parameter, function call or array index, for example
   `TOTAL / (FLAG ? 2 : 4)`,
-- the divisor is a single integer literal, a single constant whose definition is a single literal or such a
-  constant, or `valueof` of a single enumeration item or bitmask value, and its value is not zero, for example
-  `value / 4` or `value / ITEM_SIZE` with `const uint32 ITEM_SIZE = 4;`, or
+- the divisor is a single integer literal, a single constant whose definition is a single integer literal or
+  such a constant, or `valueof` of a single enumeration item or bitmask value, and its value is not zero, for
+  example `value / 4` or `value / ITEM_SIZE` with `const uint32 ITEM_SIZE = 4;`, or
 - the divisor is a single floating point literal other than zero, for example `value / 2.5`.
 
 Every other division or modulo is checked, also when its divisor consists only of constants and its dividend
