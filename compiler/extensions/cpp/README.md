@@ -573,12 +573,14 @@ A division or modulo keeps the plain operator when
 - neither operand reads data, so it contains no field, parameter, function call or array index; such an
   expression stays a constant expression in `constexpr` constants and `case` labels, for example
   `TOTAL / (FLAG ? 2 : 4)` or `TOTAL / MINUS_ONE`, or
-- the divisor is a single literal, a single constant, or `valueof` of a single enumeration item or bitmask
-  value, whose value is neither zero nor minus one, for example `value / 4` or `value / ITEM_SIZE`.
+- the divisor is a single literal, a single constant whose definition is a single literal or such a
+  constant, or `valueof` of a single enumeration item or bitmask value, and its value is neither zero nor
+  minus one, for example `value / 4` or `value / ITEM_SIZE` with `const uint32 ITEM_SIZE = 4;`.
 
 Every other integer division or modulo is checked, also when its divisor consists only of constants and its
-dividend reads data, for example `value / (FLAG ? 2 : 4)` or `value / -2`. Floating point division is not
-checked.
+dividend reads data, for example `value / (FLAG ? 2 : 4)`, `value / -2`, or `value / TOTAL_SIZE` with
+`const uint32 TOTAL_SIZE = ITEM_SIZE * 2;`: the generated code evaluates such a definition in the arithmetic
+of C++. Floating point division is not checked.
 
 The three languages treat the most negative value of a signed type divided by minus one differently: C++ throws
 the exception above, Java wraps around to the most negative value and its modulo gives 0, as before, and Python
