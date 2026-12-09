@@ -39,6 +39,10 @@ public class BitBufferTest
         final long outOfRangeBitSize = 9;
         final byte[] outOfRangeBuffer = new byte[1];
         assertThrows(IllegalArgumentException.class, () -> new BitBuffer(outOfRangeBuffer, outOfRangeBitSize));
+
+        final long negativeBitSize = -1;
+        assertThrows(IllegalArgumentException.class, () -> new BitBuffer(outOfRangeBuffer, negativeBitSize));
+        assertThrows(IllegalArgumentException.class, () -> new BitBuffer(emptyBuffer, negativeBitSize));
     }
 
     @Test

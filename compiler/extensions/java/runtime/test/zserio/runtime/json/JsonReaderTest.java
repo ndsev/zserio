@@ -678,6 +678,32 @@ public class JsonReaderTest
     }
 
     @Test
+    public void bitBufferSizeOutOfRangeException() throws IOException
+    {
+        final Reader reader = new StringReader("{\n"
+                + "    \"nested\": {\n"
+                + "        \"externData\": {\n"
+                + "             \"buffer\": [\n"
+                + "                 255\n"
+                + "             ],\n"
+                + "             \"bitSize\": 9\n"
+                + "        }\n"
+                + "    }\n"
+                + "}");
+
+        final JsonReader jsonReader = new JsonReader(reader);
+        final ZserioError exception =
+                assertThrows(ZserioError.class, () -> jsonReader.read(CreatorObject.typeInfo()));
+        assertEquals("JsonReader: BitBuffer: Bit size 9 out of range for given buffer byte size 1! "
+                        + "(JsonParser:9:5)",
+                exception.getMessage());
+        // the error keeps the refusal of the bit buffer as its cause
+        assertInstanceOf(ZserioError.class, exception.getCause());
+        assertInstanceOf(IllegalArgumentException.class, exception.getCause().getCause());
+        jsonReader.close();
+    }
+
+    @Test
     public void bigBytesByteValueException() throws IOException
     {
         final Reader reader = new StringReader("{\n"
