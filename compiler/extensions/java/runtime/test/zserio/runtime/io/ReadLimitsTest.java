@@ -3,10 +3,21 @@ package zserio.runtime.io;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 public class ReadLimitsTest
 {
+    @BeforeAll
+    public static void loadReadLimits()
+    {
+        // ReadLimits reads the system properties once, when the class is loaded. The property tests below set
+        // the real properties, so the class must be loaded before them, or the defaults of the whole JVM would
+        // come from the values of the test which happens to run first. DEFAULT_MEMORY_LIMIT_MIN is read here
+        // because it is not a compile-time constant, unlike UNLIMITED, so reading it loads the class.
+        assertEquals(ReadLimits.BUILTIN_MEMORY_LIMIT_MIN, ReadLimits.DEFAULT_MEMORY_LIMIT_MIN);
+    }
+
     @Test
     public void defaultValues()
     {
