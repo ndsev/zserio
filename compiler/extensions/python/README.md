@@ -367,12 +367,15 @@ point values. All other results are the same as the results of the plain operato
 A division or modulo keeps the plain operator when
 
 - neither operand reads data, so it contains no field, parameter, function call or array index, for example
-  `TOTAL / (FLAG ? 2 : 4)`, or
-- the divisor is a single literal, a single constant, or `valueof` of a single enumeration item or bitmask
-  value, whose value is not zero, for example `value / 4` or `value / ITEM_SIZE`.
+  `TOTAL / (FLAG ? 2 : 4)`,
+- the divisor is a single integer literal, a single constant whose definition is a single literal or such a
+  constant, or `valueof` of a single enumeration item or bitmask value, and its value is not zero, for example
+  `value / 4` or `value / ITEM_SIZE` with `const uint32 ITEM_SIZE = 4;`, or
+- the divisor is a single floating point literal other than zero, for example `value / 2.5`.
 
 Every other division or modulo is checked, also when its divisor consists only of constants and its dividend
-reads data, for example `value / (FLAG ? 2 : 4)` or `value / -2`.
+reads data, for example `value / (FLAG ? 2 : 4)`, `value / -2`, or `value / TOTAL_SIZE` with
+`const uint32 TOTAL_SIZE = ITEM_SIZE * 2;`.
 
 As before this version, an integer division is computed in floating point and truncated to an integer, so for
 large values its result can differ from exact integer division and from C++ and Java, and `%` follows Python's
