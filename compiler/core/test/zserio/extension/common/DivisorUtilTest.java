@@ -123,9 +123,44 @@ public class DivisorUtilTest
     @Test
     public void minusOne()
     {
-        final Expression division = getDivision("byMinusOneConstant");
-        assertFalse(DivisorUtil.keepsPlainOperator(division, true));
-        assertTrue(DivisorUtil.keepsPlainOperator(division, false));
+        // minus one is a negation of a literal, so its constant is not defined by a single literal
+        assertChecked("byMinusOneConstant");
+    }
+
+    @Test
+    public void constantDefinedByConstant()
+    {
+        assertPlain("byAliasConstant");
+        assertPlain("byAliasOfAliasConstant");
+    }
+
+    @Test
+    public void constantDefinedByCompositeExpression()
+    {
+        assertNotNull(getDivision("byCompositeConstant").op2().getIntegerValue());
+        assertChecked("byCompositeConstant");
+        assertChecked("byAliasOfCompositeConstant");
+    }
+
+    @Test
+    public void constantNotFolded()
+    {
+        assertChecked("byUnfoldedConstant");
+    }
+
+    @Test
+    public void constantOfSubtype()
+    {
+        assertPlain("bySubtypeConstant");
+    }
+
+    @Test
+    public void explicitSqlIdentifier()
+    {
+        final Expression explicitArgument = FUNCTIONS.get("explicitElement");
+        assertNotNull(explicitArgument);
+        assertEquals(ZserioParser.ID, explicitArgument.getType());
+        assertTrue(DivisorUtil.readsData(explicitArgument));
     }
 
     @Test
@@ -250,9 +285,18 @@ public class DivisorUtilTest
             + "const int32 MINUS_ONE = -1;\n"
             + "const int32 ZERO = 0;\n"
             + "const bool FLAG = true;\n"
+            + "const int32 ALIAS_DIVISOR = DIVISOR;\n"
+            + "const int32 ALIAS_OF_ALIAS_DIVISOR = ALIAS_DIVISOR;\n"
+            + "const int32 COMPOSITE_DIVISOR = DIVISOR * 2;\n"
+            + "const int32 ALIAS_OF_COMPOSITE_DIVISOR = COMPOSITE_DIVISOR;\n"
+            + "const int32 UNFOLDED_DIVISOR = FLAG ? 2 : 4;\n"
+
+            + "subtype int32 DivisorType;\n"
+            + "const DivisorType SUBTYPE_DIVISOR = 4;\n"
             + "enum uint8 Kind { SMALL = 2, LARGE = 5 };\n"
             + "bitmask uint8 Flags { LOW, HIGH };\n"
             + "struct Element(int32 quotient) { int32 value; };\n"
+            + "sql_table ExplicitTable { int32 quotient; Element(explicit quotient) explicitElement; };\n"
             + "struct Divisions(int32 parameter)\n"
             + "{\n"
             + "    int32 value;\n"
@@ -266,6 +310,12 @@ public class DivisorUtilTest
             + "    function int32 byBitmaskValue() { return value / valueof(Flags.HIGH); }\n"
             + "    function int32 byMinusOneConstant() { return value / MINUS_ONE; }\n"
             + "    function int32 byZeroConstant() { return value / ZERO; }\n"
+            + "    function int32 byAliasConstant() { return value / ALIAS_DIVISOR; }\n"
+            + "    function int32 byAliasOfAliasConstant() { return value / ALIAS_OF_ALIAS_DIVISOR; }\n"
+            + "    function int32 byCompositeConstant() { return value / COMPOSITE_DIVISOR; }\n"
+            + "    function int32 byAliasOfCompositeConstant() { return value / ALIAS_OF_COMPOSITE_DIVISOR; }\n"
+            + "    function int32 byUnfoldedConstant() { return value / UNFOLDED_DIVISOR; }\n"
+            + "    function int32 bySubtypeConstant() { return value / SUBTYPE_DIVISOR; }\n"
             + "    function int32 byNegatedLiteral() { return value / -2; }\n"
             + "    function int32 byNegatedConstant() { return value / -DIVISOR; }\n"
             + "    function int32 byShiftedConstant() { return value / (DIVISOR << 1); }\n"
