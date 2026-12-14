@@ -16,6 +16,7 @@ called by applications:
 from zserio.bitbuffer import BitBuffer
 from zserio.bitreader import BitStreamReader
 from zserio.bitwriter import BitStreamWriter
+from zserio.readlimits import ReadLimits
 from zserio.creator import ZserioTreeCreator
 from zserio.enum import Enum, DeprecatedItem
 from zserio.exception import PythonRuntimeException
@@ -63,6 +64,7 @@ from zserio import bitreader
 from zserio import bitsizeof
 from zserio import bitwriter
 from zserio import builtin
+from zserio import checkeddivision
 from zserio import compare
 from zserio import creator
 from zserio import debugstring
@@ -74,10 +76,11 @@ from zserio import hashcode
 from zserio import json
 from zserio import limits
 from zserio import pubsub
+from zserio import readlimits
 from zserio import serialization
 from zserio import service
 from zserio import typeinfo
 from zserio import walker
 
 # Zserio Python runtime library version string.
-PYTHON_EXTENSION_RUNTIME_VERSION_STRING = "1.2.0"
+PYTHON_EXTENSION_RUNTIME_VERSION_STRING = "1.2.1"

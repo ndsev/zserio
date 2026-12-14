@@ -135,6 +135,23 @@ ${I}}
 
 <#macro compound_read_field_inner field compoundName indent packed>
     <#local I>${""?left_pad(indent * 4)}</#local>
+    <#if (field.optional?? && field.optional.isRecursive) || (field.array?? && field.array.elementIsRecursive)>
+${I}in.enterRecursiveRead();
+${I}try
+${I}{
+        <@compound_read_field_value field, compoundName, indent + 1, packed/>
+${I}}
+${I}finally
+${I}{
+${I}    in.leaveRecursiveRead();
+${I}}
+    <#else>
+        <@compound_read_field_value field, compoundName, indent, packed/>
+    </#if>
+</#macro>
+
+<#macro compound_read_field_value field compoundName indent packed>
+    <#local I>${""?left_pad(indent * 4)}</#local>
     <#if field.alignmentValue??>
 ${I}in.alignTo(${field.alignmentValue});
     </#if>

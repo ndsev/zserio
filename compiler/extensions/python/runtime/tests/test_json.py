@@ -1,12 +1,16 @@
 import enum
 import io
 import unittest
+from unittest import mock
 import math
+import sys
 
 
-from test_object.api import CreatorEnum, CreatorBitmask, CreatorObject
+from test_object.api import CreatorEnum, CreatorBitmask, CreatorObject, CreatorRecursive
+from recursion_limit import call_at_recursion_limit
 
 from zserio.bitbuffer import BitBuffer
+from zserio.bitreader import BitStreamReader
 from zserio.json import (
     JsonWriter,
     JsonEncoder,
@@ -27,6 +31,8 @@ from zserio.typeinfo import (
 )
 from zserio.limits import INT64_MIN, UINT64_MAX
 from zserio.exception import PythonRuntimeException
+from zserio import readlimits
+from zserio.readlimits import ReadLimits
 
 
 class JsonWriterTest(unittest.TestCase):
@@ -922,6 +928,17 @@ class JsonTokenizerTest(unittest.TestCase):
         self.assertEqual("JsonTokenizer:1:1: Unknown token!", str(error.exception))
 
 
+def _make_recursive_json(num_nested, with_empty_array=True):
+    # JSON of a recursive object: a chain of the given number of nested objects, the innermost one with an empty
+    # array when with_empty_array is set; the chain needs num_nested levels, one more with the empty array
+    opening = "".join(f'{{"value": {i}, "nested": ' for i in range(num_nested))
+    if with_empty_array:
+        innermost = f'{{"value": {num_nested}, "children": []}}'
+    else:
+        innermost = f'{{"value": {num_nested}}}'
+    return opening + innermost + "}" * num_nested
+
+
 class JsonReaderTest(unittest.TestCase):
 
     def test_json_reader_object_value_adapter(self):
@@ -1132,6 +1149,46 @@ class JsonReaderTest(unittest.TestCase):
         self.assertEqual(CreatorEnum.ONE, creator_object.nested.creator_enum)
         self.assertEqual(CreatorBitmask.Values.READ, creator_object.nested.creator_bitmask)
 
+    def test_read_bit_buffer_of_whole_bytes(self):
+        text_io = io.StringIO(
+            "{\n"
+            + '    "value": 13,\n'
+            + '    "nested": {\n'
+            + '        "value": 10,\n'
+            + '        "text": "nested",\n'
+            + '        "externData": {\n'
+            + '             "buffer": [\n'
+            + "                 203,\n"
+            + "                 240\n"
+            + "             ],\n"
+            + '             "bitSize": 16\n'
+            + "        },\n"
+            + '        "bytesData": {\n'
+            + '           "buffer": [\n'
+            + "               202,\n"
+            + "               254\n"
+            + "           ]\n"
+            + "        },\n"
+            + '        "creatorEnum": 0,\n'
+            + '        "creatorBitmask": 1\n'
+            + "    }\n"
+            + "}"
+        )
+
+        json_reader = JsonReader(text_io)
+        creator_object = json_reader.read(CreatorObject.type_info())
+        self.assertTrue(isinstance(creator_object, CreatorObject))
+
+        extern_data = creator_object.nested.extern_data
+        self.assertEqual(BitBuffer(bytes([0xCB, 0xF0]), 16), extern_data)
+
+        # the content of the extern is read up to its last bit
+        reader = BitStreamReader.from_bitbuffer(extern_data)
+        self.assertEqual(16, reader.buffer_bitsize)
+        self.assertEqual(0xCBF0, reader.read_bits(16))
+        with self.assertRaises(PythonRuntimeException):
+            reader.read_bits(1)  # no more bits available
+
     def test_read_empty_bytes(self):
         text_io = io.StringIO(
             "{\n"
@@ -1247,6 +1304,78 @@ class JsonReaderTest(unittest.TestCase):
             + "expecting JsonToken.KEY_SEPARATOR!",
             str(error.exception),
         )
+
+    def test_read_recursive_object(self):
+        # 2 nested objects and the array of the innermost one are 3 levels
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(3)
+        json_reader = JsonReader(io.StringIO(_make_recursive_json(2)), read_limits=read_limits)
+
+        obj = json_reader.read(CreatorRecursive.type_info())
+        self.assertTrue(isinstance(obj, CreatorRecursive))
+        self.assertEqual(0, obj.value)
+        self.assertEqual(1, obj.nested.value)
+        self.assertEqual(2, obj.nested.nested.value)
+        self.assertEqual([], obj.nested.nested.children)
+
+    def test_read_recursive_object_default_max_depth(self):
+        old_recursion_limit = sys.getrecursionlimit()
+        sys.setrecursionlimit(max(old_recursion_limit, 10000))
+        try:
+            # at most 300 levels, so that a runtime without a default depth limit builds no endless chain
+            num_levels = min(readlimits.DEFAULT_MAX_DEPTH, 300)
+            json_reader = JsonReader(io.StringIO(_make_recursive_json(num_levels, with_empty_array=False)))
+            self.assertTrue(isinstance(json_reader.read(CreatorRecursive.type_info()), CreatorRecursive))
+        finally:
+            sys.setrecursionlimit(old_recursion_limit)
+
+    def test_read_recursive_object_unlimited(self):
+        old_recursion_limit = sys.getrecursionlimit()
+        sys.setrecursionlimit(max(old_recursion_limit, 10000))
+        try:
+            # more levels than the shipped default allows
+            num_levels = 300
+            read_limits = ReadLimits()
+            read_limits.set_max_depth(ReadLimits.UNLIMITED)
+            json_reader = JsonReader(io.StringIO(_make_recursive_json(num_levels)), read_limits=read_limits)
+            self.assertTrue(isinstance(json_reader.read(CreatorRecursive.type_info()), CreatorRecursive))
+        finally:
+            sys.setrecursionlimit(old_recursion_limit)
+
+    def test_recursive_object_max_depth_exception(self):
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(2)
+        json_reader = JsonReader(io.StringIO(_make_recursive_json(2)), read_limits=read_limits)
+
+        with self.assertRaises(PythonRuntimeException) as error:
+            json_reader.read(CreatorRecursive.type_info())
+        self.assertEqual(
+            "ZserioTreeCreator: Depth limit exceeded while creating a recursive type! (JsonParser:1:72)",
+            str(error.exception),
+        )
+
+    def test_recursive_object_recursion_limit_exception(self):
+        # Python stops a deep read before the maximum depth when its recursion limit is lower
+        json_reader = JsonReader(io.StringIO(_make_recursive_json(100)))
+        error = call_at_recursion_limit(200, lambda: json_reader.read(CreatorRecursive.type_info()))
+        self.assertIsInstance(error, PythonRuntimeException)
+        self.assertTrue(
+            str(error).startswith("JsonReader: Python recursion limit reached while reading a recursive type!")
+        )
+        self.assertIsInstance(error.__cause__, RecursionError)
+
+    def test_recursion_error_exception(self):
+        # the same conversion without reaching the recursion limit, so that a tracer which Python removes at
+        # the limit measures it too
+        json_reader = JsonReader(io.StringIO(_make_recursive_json(2)))
+        with mock.patch.object(json_reader._parser, "parse", side_effect=RecursionError("maximum recursion")):
+            with self.assertRaises(PythonRuntimeException) as error:
+                json_reader.read(CreatorRecursive.type_info())
+        self.assertEqual(
+            "JsonReader: Python recursion limit reached while reading a recursive type! (JsonParser:1:1)",
+            str(error.exception),
+        )
+        self.assertIsInstance(error.exception.__cause__, RecursionError)
 
     def test_wrong_key_exception(self):
         text_io = io.StringIO('{"value": 13,\n"nonexisting": 10}')

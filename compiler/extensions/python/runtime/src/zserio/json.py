@@ -10,6 +10,7 @@ import typing
 from zserio.bitbuffer import BitBuffer
 from zserio.creator import ZserioTreeCreator
 from zserio.exception import PythonRuntimeException
+from zserio.readlimits import ReadLimits
 from zserio.typeinfo import TypeInfo, RecursiveTypeInfo, TypeAttribute, MemberInfo
 from zserio.walker import WalkObserver
 
@@ -924,14 +925,15 @@ class JsonReader:
     Reads zserio object tree defined by a type info from a text stream.
     """
 
-    def __init__(self, text_io: typing.TextIO) -> None:
+    def __init__(self, text_io: typing.TextIO, *, read_limits: typing.Optional[ReadLimits] = None) -> None:
         """
         Constructor.
 
         :param text_io: Text stream to read.
+        :param read_limits: Limits which bound the nesting depth of recursive types, default limits if None.
         """
 
-        self._creator_adapter = JsonReader._CreatorAdapter()
+        self._creator_adapter = JsonReader._CreatorAdapter(read_limits)
         self._parser = JsonParser(text_io, self._creator_adapter)
 
     def read(self, type_info: TypeInfo, *arguments: typing.List[typing.Any]) -> typing.Any:
@@ -953,6 +955,11 @@ class JsonReader:
         except PythonRuntimeException as err:
             raise PythonRuntimeException(
                 f"{err} (JsonParser:" f"{self._parser.get_line()}:{self._parser.get_column()})"
+            ) from err
+        except RecursionError as err:
+            raise PythonRuntimeException(
+                "JsonReader: Python recursion limit reached while reading a recursive type! (JsonParser:"
+                f"{self._parser.get_line()}:{self._parser.get_column()})"
             ) from err
 
         return self._creator_adapter.get()
@@ -1119,11 +1126,14 @@ class JsonReader:
         The adapter which allows to use ZserioTreeCreator as an JsonReader observer.
         """
 
-        def __init__(self) -> None:
+        def __init__(self, read_limits: typing.Optional[ReadLimits] = None) -> None:
             """
             Constructor.
+
+            :param read_limits: Limits which bound the nesting depth of recursive types, default limits if None.
             """
 
+            self._read_limits = read_limits
             self._creator: typing.Optional[ZserioTreeCreator] = None
             self._key_stack: typing.List[str] = []
             self._object: typing.Any = None
@@ -1137,7 +1147,7 @@ class JsonReader:
             :param arguments: Arguments of type defining the expected zserio object tree.
             """
 
-            self._creator = ZserioTreeCreator(type_info, *arguments)
+            self._creator = ZserioTreeCreator(type_info, *arguments, read_limits=self._read_limits)
             self._object = None
 
         def get(self) -> typing.Any:

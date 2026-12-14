@@ -13,23 +13,29 @@ from zserio.typeinfo import (
     MemberAttribute,
 )
 from zserio.exception import PythonRuntimeException
+from zserio.readlimits import ReadLimits
 
 
 class ZserioTreeCreator:
     """
     Allows to build zserio object tree defined by the given type info.
+
+    Each value of a recursive field, a field whose type is the type that contains it, enters one nesting level
+    until it is ended. The maximum depth of ReadLimits applies.
     """
 
     def __init__(
         self,
         type_info: typing.Union[TypeInfo, RecursiveTypeInfo],
         *arguments: typing.List[typing.Any],
+        read_limits: typing.Optional[ReadLimits] = None,
     ) -> None:
         """
         Constructor.
 
         :param type_info: Type info defining the tree.
         :param arguments: Arguments for type which defines the tree.
+        :param read_limits: Limits which bound the nesting depth of recursive types, default limits if None.
         """
 
         self._root_type_info = type_info
@@ -37,6 +43,8 @@ class ZserioTreeCreator:
         self._member_info_stack: typing.List[MemberInfo] = []
         self._value_stack: typing.List[typing.Any] = []
         self._state = ZserioTreeCreator._State.BEFORE_ROOT
+        self._max_depth = (read_limits if read_limits is not None else ReadLimits()).get_max_depth()
+        self._depth = 0
 
     def begin_root(self) -> None:
         """
@@ -68,20 +76,26 @@ class ZserioTreeCreator:
         Creates an array field within the current compound.
 
         :param name: Name of the array field.
-        :raises PythonRuntimeException: When the field doesn't exist or when the creator is not in a compound.
+        :raises PythonRuntimeException: When the field doesn't exist, when the creator is not in a compound or
+                                        when a recursive field would exceed the maximum depth.
         """
 
         if self._state != ZserioTreeCreator._State.IN_COMPOUND:
             raise PythonRuntimeException(f"ZserioTreeCreator: Cannot begin array in state '{self._state}'!")
 
-        member_info = self._find_member_info(self._get_type_info(), name)
+        parent_type_info = self._get_type_info()
+        member_info = self._find_member_info(parent_type_info, name)
         if not MemberAttribute.ARRAY_LENGTH in member_info.attributes:
             raise PythonRuntimeException(
                 "ZserioTreeCreator: Field " f"'{member_info.schema_name}' is not an array!"
             )
 
+        array: typing.List[typing.Any] = []
+        if self._is_recursive(parent_type_info, member_info):
+            self._enter_recursive_field()
+
         self._member_info_stack.append(member_info)
-        self._value_stack.append([])
+        self._value_stack.append(array)
         self._state = ZserioTreeCreator._State.IN_ARRAY
 
     def end_array(self):
@@ -94,6 +108,8 @@ class ZserioTreeCreator:
             raise PythonRuntimeException(f"ZserioTreeCreator: Cannot end array in state '{self._state}'!")
 
         member_info = self._member_info_stack.pop()
+        if self._is_recursive(self._get_type_info(), member_info):
+            self._depth -= 1
         value = self._value_stack.pop()
         setattr(
             self._value_stack[-1],
@@ -107,13 +123,15 @@ class ZserioTreeCreator:
         Creates a compound field within the current compound.
 
         :param name: Name of the compound field.
-        :raises PythonRuntimeException: When the field doesn't exist or when the creator is not in a compound.
+        :raises PythonRuntimeException: When the field doesn't exist, when the creator is not in a compound or
+                                        when a recursive field would exceed the maximum depth.
         """
 
         if self._state != ZserioTreeCreator._State.IN_COMPOUND:
             raise PythonRuntimeException(f"ZserioTreeCreator: Cannot begin compound in state '{self._state}'!")
 
-        member_info = self._find_member_info(self._get_type_info(), name)
+        parent_type_info = self._get_type_info()
+        member_info = self._find_member_info(parent_type_info, name)
 
         if MemberAttribute.ARRAY_LENGTH in member_info.attributes:
             raise PythonRuntimeException(
@@ -125,7 +143,10 @@ class ZserioTreeCreator:
                 f"ZserioTreeCreator: Field " f"'{member_info.schema_name}' is not a compound!"
             )
 
+        # the level is entered when the object exists, so that a failed creation leaves no level entered
         compound = self._create_object(member_info, self._value_stack[-1])
+        if self._is_recursive(parent_type_info, member_info):
+            self._enter_recursive_field()
 
         self._member_info_stack.append(member_info)
         self._value_stack.append(compound)
@@ -148,6 +169,8 @@ class ZserioTreeCreator:
             raise PythonRuntimeException("ZserioTreeCreator: Cannot end compound, it's an array element!")
 
         member_info = self._member_info_stack.pop()
+        if self._is_recursive(self._get_type_info(), member_info):
+            self._depth -= 1
         value = self._value_stack.pop()
         setattr(
             self._value_stack[-1],
@@ -282,6 +305,20 @@ class ZserioTreeCreator:
 
         member_info = self._member_info_stack[-1]
         return member_info.type_info
+
+    @staticmethod
+    def _is_recursive(
+        parent_type_info: typing.Union[TypeInfo, RecursiveTypeInfo], member_info: MemberInfo
+    ) -> bool:
+        # the field is recursive when its type is the type which contains it
+        return member_info.type_info.schema_name == parent_type_info.schema_name
+
+    def _enter_recursive_field(self) -> None:
+        if self._depth >= self._max_depth:
+            raise PythonRuntimeException(
+                "ZserioTreeCreator: Depth limit exceeded while creating a recursive type!"
+            )
+        self._depth += 1
 
     def _get_type_info(self) -> typing.Union[TypeInfo, RecursiveTypeInfo]:
         return self._member_info_stack[-1].type_info if self._member_info_stack else self._root_type_info

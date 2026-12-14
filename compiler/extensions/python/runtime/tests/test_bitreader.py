@@ -4,6 +4,8 @@ from zserio.bitbuffer import BitBuffer
 from zserio.bitreader import BitStreamReader
 from zserio.bitsizeof import INT64_MIN
 from zserio.exception import PythonRuntimeException
+from zserio import readlimits
+from zserio.readlimits import ReadLimits
 
 
 class BitStreamReaderTest(unittest.TestCase):
@@ -15,6 +17,24 @@ class BitStreamReaderTest(unittest.TestCase):
         self.assertEqual(0x01, reader.read_bits(1))
         with self.assertRaises(PythonRuntimeException):
             reader.read_bits(1)  # no more bits available
+
+    def test_bitsizes_in_last_byte(self):
+        buffer = bytes([0xAE, 0xEA, 0x81])
+        for bitsize in range(17, 25):
+            num_last_bits = bitsize - 16
+            last_bits = buffer[2] >> (8 - num_last_bits)
+
+            reader = BitStreamReader(buffer, bitsize)
+            self.assertEqual(bitsize, reader.buffer_bitsize)
+            self.assertEqual(0xAEEA, reader.read_bits(16))
+            self.assertEqual(last_bits, reader.read_bits(num_last_bits))
+            with self.assertRaises(PythonRuntimeException):
+                reader.read_bits(1)  # no more bits available
+
+            bitbuffer_reader = BitStreamReader.from_bitbuffer(BitBuffer(buffer, bitsize))
+            self.assertEqual(bitsize, bitbuffer_reader.buffer_bitsize)
+            self.assertEqual(0xAEEA, bitbuffer_reader.read_bits(16))
+            self.assertEqual(last_bits, bitbuffer_reader.read_bits(num_last_bits))
 
     def test_constructor_wrong_bitsize(self):
         with self.assertRaises(PythonRuntimeException):
@@ -245,3 +265,167 @@ class BitStreamReaderTest(unittest.TestCase):
         reader.bitposition = 0
         with self.assertRaises(PythonRuntimeException):
             reader.read_bitbuffer()
+
+
+class BitStreamReaderReadLimitsTest(unittest.TestCase):
+
+    def test_default_memory_limit(self):
+        reader = BitStreamReader(bytes(16))
+        self.assertEqual(readlimits.DEFAULT_MEMORY_LIMIT_MIN, reader.memory_limit)
+        self.assertEqual(0, reader.memory_used)
+
+        big_buffer_size = readlimits.DEFAULT_MEMORY_LIMIT_MIN // readlimits.DEFAULT_MEMORY_LIMIT_FACTOR + 1
+        reader = BitStreamReader(bytes(big_buffer_size))
+        self.assertEqual(readlimits.DEFAULT_MEMORY_LIMIT_FACTOR * big_buffer_size, reader.memory_limit)
+
+    def test_constructors_with_read_limits(self):
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(1000)
+        data = bytes([0xAE, 0xEA, 0x80])
+
+        reader = BitStreamReader(data, read_limits=read_limits)
+        self.assertEqual(1000, reader.memory_limit)
+        self.assertEqual(0xAEEA80, reader.read_bits(24))
+
+        reader = BitStreamReader(data, 17, read_limits=read_limits)
+        self.assertEqual(1000, reader.memory_limit)
+        self.assertEqual(17, reader.buffer_bitsize)
+
+        reader = BitStreamReader.from_bitbuffer(BitBuffer(data, 17), read_limits=read_limits)
+        self.assertEqual(1000, reader.memory_limit)
+        self.assertEqual(17, reader.buffer_bitsize)
+
+        read_limits.set_memory_limit(ReadLimits.UNLIMITED)
+        reader = BitStreamReader(data, read_limits=read_limits)
+        self.assertEqual(ReadLimits.UNLIMITED, reader.memory_limit)
+
+    def test_from_file_with_read_limits(self):
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(1000)
+        filename = "BitStreamReaderReadLimitsTest.bin"
+        with open(filename, "wb") as file:
+            file.write(bytes([0xAE, 0xEA, 0x80]))
+
+        reader = BitStreamReader.from_file(filename, read_limits=read_limits)
+        self.assertEqual(1000, reader.memory_limit)
+        self.assertEqual(0xAEEA80, reader.read_bits(24))
+
+        reader = BitStreamReader.from_file(filename)
+        self.assertEqual(readlimits.DEFAULT_MEMORY_LIMIT_MIN, reader.memory_limit)
+
+    def test_charge_array_memory(self):
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(100)
+        reader = BitStreamReader(bytes(16), read_limits=read_limits)
+
+        reader.charge_array_memory(10, 4)
+        self.assertEqual(40, reader.memory_used)
+        reader.charge_array_memory(0, 4)
+        self.assertEqual(40, reader.memory_used)
+        reader.charge_array_memory(-1, 4)
+        self.assertEqual(40, reader.memory_used)
+        reader.charge_array_memory(1000, 0)
+        self.assertEqual(40, reader.memory_used)
+        reader.charge_array_memory(15, 4)
+        self.assertEqual(100, reader.memory_used)
+
+        # the charge is not changed by setting the bit position back
+        reader.bitposition = 0
+        self.assertEqual(100, reader.memory_used)
+
+        with self.assertRaises(PythonRuntimeException) as context:
+            reader.charge_array_memory(1, 1)
+        self.assertEqual(
+            "BitStreamReader: Memory limit exceeded while reading an array!", str(context.exception)
+        )
+        self.assertEqual(100, reader.memory_used)
+
+    def test_charge_array_memory_unlimited(self):
+        read_limits = ReadLimits()
+        read_limits.set_memory_limit(ReadLimits.UNLIMITED)
+        reader = BitStreamReader(bytes(16), read_limits=read_limits)
+
+        reader.charge_array_memory(2**31 - 1, 2**32)
+        self.assertEqual((2**31 - 1) * 2**32, reader.memory_used)
+
+    def test_factories_with_older_subclass(self):
+        class OlderReader(BitStreamReader):
+            # constructor as written before the read limits existed
+            def __init__(self, buffer, bitsize=None):
+                super().__init__(buffer, bitsize)
+
+        reader = OlderReader.from_bitbuffer(BitBuffer(bytes([0xAE, 0xEA, 0x80]), 17))
+        self.assertEqual(0xAEE, reader.read_bits(12))
+
+        filename = "BitStreamReaderOlderSubclassTest.bin"
+        with open(filename, "wb") as file:
+            file.write(bytes([0xAE, 0xEA, 0x80]))
+        reader = OlderReader.from_file(filename)
+        self.assertEqual(0xAEEA80, reader.read_bits(24))
+
+    def test_default_max_depth(self):
+        reader = BitStreamReader(bytes(16))
+        self.assertEqual(readlimits.DEFAULT_MAX_DEPTH, reader.max_depth)
+        self.assertEqual(0, reader.depth)
+
+    def test_constructors_with_max_depth(self):
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(10)
+        data = bytes([0xAE, 0xEA, 0x80])
+
+        self.assertEqual(10, BitStreamReader(data, read_limits=read_limits).max_depth)
+        self.assertEqual(10, BitStreamReader(data, 17, read_limits=read_limits).max_depth)
+        reader = BitStreamReader.from_bitbuffer(BitBuffer(data, 17), read_limits=read_limits)
+        self.assertEqual(10, reader.max_depth)
+
+        read_limits.set_max_depth(ReadLimits.UNLIMITED)
+        self.assertEqual(ReadLimits.UNLIMITED, BitStreamReader(data, read_limits=read_limits).max_depth)
+
+    def test_recursive_read_zero_max_depth(self):
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(0)
+        reader = BitStreamReader(bytes(16), read_limits=read_limits)
+
+        self.assertEqual(0, reader.max_depth)
+        with self.assertRaises(PythonRuntimeException):
+            reader.enter_recursive_read()
+        self.assertEqual(0, reader.depth)
+
+    def test_recursive_read(self):
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(2)
+        reader = BitStreamReader(bytes(16), read_limits=read_limits)
+
+        reader.enter_recursive_read()
+        self.assertEqual(1, reader.depth)
+        reader.enter_recursive_read()
+        self.assertEqual(2, reader.depth)
+
+        with self.assertRaises(PythonRuntimeException) as context:
+            reader.enter_recursive_read()
+        self.assertEqual(
+            "BitStreamReader: Depth limit exceeded while reading a recursive type!", str(context.exception)
+        )
+        self.assertEqual(2, reader.depth)
+
+        reader.leave_recursive_read()
+        self.assertEqual(1, reader.depth)
+        reader.enter_recursive_read()
+        self.assertEqual(2, reader.depth)
+        reader.leave_recursive_read()
+        reader.leave_recursive_read()
+        self.assertEqual(0, reader.depth)
+
+    def test_recursive_read_unlimited(self):
+        read_limits = ReadLimits()
+        read_limits.set_max_depth(ReadLimits.UNLIMITED)
+        reader = BitStreamReader(bytes(16), read_limits=read_limits)
+
+        # more levels than the shipped default allows
+        num_levels = 300
+        for _ in range(num_levels):
+            reader.enter_recursive_read()
+        self.assertEqual(num_levels, reader.depth)
+        for _ in range(num_levels):
+            reader.leave_recursive_read()
+        self.assertEqual(0, reader.depth)

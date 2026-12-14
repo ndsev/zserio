@@ -2,7 +2,7 @@ import os
 import zserio
 
 import OptionalMembers
-from testutils import getApiDir
+from testutils import getApiDir, raisedRecursionLimit
 
 
 class OptionalArrayRecursionTest(OptionalMembers.TestCase):
@@ -176,6 +176,31 @@ class OptionalArrayRecursionTest(OptionalMembers.TestCase):
         readTeamLead = zserio.deserialize_from_file(self.api.Employee, filename)
         self.assertEqual(teamLead, readTeamLead)
 
+    def testReadMaxDepth(self):
+        # the array of team members of each team lead is one level
+        numTeamLeads = 10
+        teamLead = self._createTeamLeadChain(numTeamLeads)
+        bitBuffer = zserio.serialize(teamLead)
+
+        readLimits = zserio.ReadLimits()
+        readLimits.set_max_depth(numTeamLeads)
+        self.assertEqual(teamLead, zserio.deserialize(self.api.Employee, bitBuffer, read_limits=readLimits))
+
+        readLimits.set_max_depth(numTeamLeads - 1)
+        with self.assertRaises(zserio.PythonRuntimeException) as context:
+            zserio.deserialize(self.api.Employee, bitBuffer, read_limits=readLimits)
+        self.assertEqual(
+            "BitStreamReader: Depth limit exceeded while reading a recursive type!", str(context.exception)
+        )
+
+    def testReadDefaultMaxDepth(self):
+        # at most 300 levels, so that a runtime without a default depth limit builds no endless chain
+        numLevels = min(zserio.readlimits.DEFAULT_MAX_DEPTH, 300)
+        teamLead = self._createTeamLeadChain(numLevels)
+        with raisedRecursionLimit():
+            bitBuffer = zserio.serialize(teamLead)
+            self.assertEqual(teamLead, zserio.deserialize(self.api.Employee, bitBuffer))
+
     def _createEmployee(self, name, salary, title):
         employee = self.api.Employee()
         employee.name = name
@@ -230,3 +255,13 @@ class OptionalArrayRecursionTest(OptionalMembers.TestCase):
     NUM_DEVELOPERS = 2
     DEVELOPER1_BIT_SIZE = 4 * 8 + 32
     TEAM_LEAD_BIT_SIZE = 4 * 8 + 32 + 8 + 4 * 8 + 32 + 4 * 8 + 32
+
+    def _createTeamLeadChain(self, numTeamLeads):
+        # a chain of team leads, each one leading the next one, the last one leading one developer
+        employee = self._createEmployee("developer", 1000, self.api.Title.DEVELOPER)
+        for i in range(numTeamLeads):
+            teamLead = self._createEmployee("team lead", 2000 + i, self.api.Title.TEAM_LEAD)
+            teamLead.team_members = [employee]
+            employee = teamLead
+
+        return employee

@@ -10,8 +10,8 @@ package zserio.extension.xml;
 public final class XmlExtensionVersion
 {
     /** XML extension version string. */
-    public static final String XML_EXTENSION_VERSION_STRING = "1.0.11";
+    public static final String XML_EXTENSION_VERSION_STRING = "1.0.12";
 
     /** Expected Zserio core version string. */
-    public static final String EXPECTED_ZSERIO_VERSION_STRING = "2.20.0";
+    public static final String EXPECTED_ZSERIO_VERSION_STRING = "2.20.1";
 }

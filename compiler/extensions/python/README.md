@@ -37,6 +37,10 @@ For a **quick start** see the [Python Tutorial](https://github.com/ndsev/zserio-
 
 [Optimizations](#optimizations)
 
+[Read Limits](#read-limits)
+
+[Division in Expressions](#division-in-expressions)
+
 ## Supported Python Versions
 
 Zserio Python generator supports the Python 3.8, 3.9, 3.10, 3.11 and 3.12.
@@ -237,3 +241,145 @@ Such optimizations can be done because Zserio relays on the fact that the entire
 generation. Therefore, splitting schema into two parts and generating them independently cannot guarantee
 correct functionality. This can lead to a problem especially for templates, if a template is defined
 in one part and instantiated in the other.
+
+## Read Limits
+
+Each reader limits the memory that reading can create and the nesting depth of recursive types that it reads.
+
+Before the first element of any array is read, the reader charges the number of elements multiplied by 24 bytes
+(a reference in the list and a minimal object) against its memory limit. A read which would exceed the limit
+raises `zserio.PythonRuntimeException` with the message "BitStreamReader: Memory limit exceeded while reading an
+array!".
+
+A type is recursive when it contains a field of its own type; such a field is optional or an array. The
+generated code reads such data by nested calls, one per level. Each read of a recursive field enters one
+nesting level, an optional field when it is present, an array also when it is empty. A read which would exceed
+the maximum depth raises `zserio.PythonRuntimeException` with the message
+"BitStreamReader: Depth limit exceeded while reading a recursive type!". Schemas without recursive types are not
+affected.
+
+A chain of n values nested in one another therefore needs n levels through an optional field and n + 1 levels
+through an array, because the innermost, empty array counts as well. Valid data nested deeper than the maximum
+depth is refused, also data which earlier versions of zserio read. To read such data, raise the maximum depth by
+`set_max_depth()` or, for the whole process, by the environment variable `ZSERIO_READ_MAX_DEPTH` (see below).
+
+Python itself limits the depth of nested calls (`sys.getrecursionlimit()`, 1000 by default). One level of a
+recursive type uses 2 nested calls through an optional field and 6 through an array, so with the default
+recursion limit a read can stop before the maximum depth is reached, at about 160 levels of arrays. Such a read
+raises `zserio.PythonRuntimeException` with the message
+"BitStreamReader: Python recursion limit reached while reading a recursive type!"; the JSON reader raises
+"JsonReader: Python recursion limit reached while reading a recursive type!". The point where a read stops also
+depends on how many calls the application itself has made before the read. Data nested that deep need a higher
+recursion limit.
+
+A higher recursion limit is not safe on every Python version and every thread. Where the calls of a read use the
+stack of the thread, a high limit on a thread with a small stack can crash the process instead of raising an
+exception. In a check with a thread stack of 256 KB and the recursion limit raised to one million, Python 3.13
+crashed while reading 700 levels and read 500 levels; Python 3.11, 3.12, 3.14 and 3.15 read 20,000 levels;
+Python versions before 3.11 were not checked. With the default recursion limit, all five versions stopped such a
+read with `zserio.PythonRuntimeException`. Raise the recursion limit only as far as the stack of the reading
+thread allows, or read on a thread with a large stack.
+
+By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer and the maximum
+depth is 256 levels. Both can be set by `zserio.ReadLimits`, which is accepted as the keyword argument
+`read_limits` by the `zserio.BitStreamReader` constructor, by `from_bitbuffer()` and `from_file()`, and by the
+[`zserio.serialization`](https://zserio.org/doc/runtime/latest/python/zserio.serialization.html) deserialize
+functions:
+
+```python
+read_limits = zserio.ReadLimits()
+read_limits.set_memory_limit(256 * 1024 * 1024)  # fixed limit in bytes
+# read_limits.set_memory_limit(zserio.ReadLimits.UNLIMITED)  # only UNLIMITED switches the limit off
+read_limits.set_max_depth(1024)  # maximum nesting depth of recursive types
+# read_limits.set_max_depth(zserio.ReadLimits.UNLIMITED)  # only UNLIMITED switches the limit off
+
+obj = zserio.deserialize(SomeZserioObject, bitbuffer, read_limits=read_limits)
+```
+
+The default grows with the size of the input, and the size of the input is chosen by the sender: a sender of
+a 1 MiB message can still make a reader charge about 1 GiB, and the Python objects created for that charge
+take more memory than is charged. A service which accepts large messages from peers it does not fully trust
+should therefore set a fixed limit which fits its own data.
+
+The limit belongs to one reader, and every reader starts with the whole limit. Each row of a SQLite table and
+each message of a service or pubsub is read by its own reader, so each of them gets the limit again, and the
+memory of all rows or messages which an application keeps adds up. The generated code creates these readers
+itself with the default limits; to lower what they may create, set lower defaults by the environment
+variables below. An application which knows its data should set a fixed limit for its own reads, for example
+derived from the size of the buffer it reads:
+
+```python
+# memory_per_input_byte: the most memory per byte of input which the application's own data need
+read_limits = zserio.ReadLimits()
+read_limits.set_memory_limit(memory_per_input_byte * len(bitbuffer.buffer))
+obj = zserio.deserialize(SomeZserioObject, bitbuffer, read_limits=read_limits)
+```
+
+The defaults can be set for the whole process by the following environment variables, which are read once
+when `zserio` is imported. They apply to readers which the generated code creates itself (SQLite tables,
+services and pubsub) as well:
+
+| Environment variable | Default | Meaning |
+| -------------------- | ------- | ------- |
+| `ZSERIO_READ_MEMORY_LIMIT_MIN` | `67108864` | Minimum memory limit in bytes |
+| `ZSERIO_READ_MEMORY_LIMIT_FACTOR` | `1024` | Memory limit as a multiple of the read buffer size |
+| `ZSERIO_READ_MAX_DEPTH` | `256` | Maximum nesting depth of recursive types |
+
+The default limit is the larger of the minimum and of the factor times the size of the read buffer, so a value
+of 0 makes its part zero and both values 0 give a limit of 0 bytes. A value of -1 in either variable switches
+the memory limit off (`zserio.ReadLimits.UNLIMITED`). A value which is not one of them is ignored and the
+built-in default applies.
+
+`ZSERIO_READ_MAX_DEPTH` is the maximum number of levels; 0 is a limit of 0 levels, which allows no recursive
+field to be read, and -1 switches the depth limit off. Any other value is ignored and the built-in default of
+256 levels applies.
+
+The defaults read from the environment are the constants `zserio.readlimits.DEFAULT_MEMORY_LIMIT_MIN`,
+`zserio.readlimits.DEFAULT_MEMORY_LIMIT_FACTOR` and `zserio.readlimits.DEFAULT_MAX_DEPTH`.
+
+Please note that the limit bounds how far reading can grow; it is not a budget of the memory really used. For
+elements which are objects, the 24 bytes per element are a floor, not a bound: a real Python object, its
+attributes and the objects it holds take more, by a factor which depends on the schema. For booleans and small
+integers, which Python shares between all their uses, an element takes less than 24 bytes. One reader charges
+every array it reads, also when the same data are read again after the bit position was set back.
+
+A reader which only imitates `zserio.BitStreamReader` and has no `charge_array_memory()` method still reads,
+but the arrays it reads are not charged, so it is not protected by any memory limit. In the same way, a reader
+which lacks one of `enter_recursive_read()`, `leave_recursive_read()` and `depth` still reads recursive types,
+but its levels are not counted, so it is not protected by any depth limit.
+
+The JSON reader applies the same maximum depth when it creates the value of a recursive field;
+`zserio.json.JsonReader` and `zserio.ZserioTreeCreator` accept `zserio.ReadLimits` as the keyword argument
+`read_limits`. A JSON input which is nested deeper raises `zserio.PythonRuntimeException` with the message
+"ZserioTreeCreator: Depth limit exceeded while creating a recursive type!". The JSON reader uses only the
+maximum depth of the `zserio.ReadLimits` it is given; it does not apply the memory limit.
+
+## Division in Expressions
+
+Expressions of a schema can divide by, or take the modulo by, values which are read from the data, for example
+in array lengths, conditions of optional fields, constraints, parameters and lengths of dynamic bit fields.
+Where such a division or modulo can divide by a value from the data, the generated code calls
+`zserio.checkeddivision.checked_divide()` or `zserio.checkeddivision.checked_modulo()` instead of the plain
+operator. A divisor of zero raises `zserio.PythonRuntimeException` with the message "Division by zero in an
+expression!" or "Modulo by zero in an expression!" instead of `ZeroDivisionError`, for integer and floating
+point values. All other results are the same as the results of the plain operators.
+
+A division or modulo keeps the plain operator when
+
+- neither operand reads data, so it contains no field, parameter, function call or array index, for example
+  `TOTAL / (FLAG ? 2 : 4)`,
+- the divisor is a single integer literal, a single constant whose definition is a single integer literal or
+  such a constant, or `valueof` of a single enumeration item or bitmask value, and its value is not zero, for
+  example `value / 4` or `value / ITEM_SIZE` with `const uint32 ITEM_SIZE = 4;`, or
+- the divisor is a single floating point literal other than zero, for example `value / 2.5`.
+
+Every other division or modulo is checked, also when its divisor consists only of constants and its dividend
+reads data, for example `value / (FLAG ? 2 : 4)`, `value / -2`, or `value / TOTAL_SIZE` with
+`const uint32 TOTAL_SIZE = ITEM_SIZE * 2;`.
+
+As before this version, an integer division is computed in floating point and truncated to an integer, so for
+large values its result can differ from exact integer division and from C++ and Java, and `%` follows Python's
+sign rule, where the result has the sign of the divisor.
+
+The three languages treat the most negative value of a signed type divided by minus one differently: C++ throws
+an exception, Java wraps around to the most negative value, and Python computes the exact result.

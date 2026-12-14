@@ -10,10 +10,10 @@ package zserio.extension.java;
 public final class JavaExtensionVersion
 {
     /** Java extension version string. */
-    public static final String JAVA_EXTENSION_VERSION_STRING = "1.4.0";
+    public static final String JAVA_EXTENSION_VERSION_STRING = "1.4.1";
 
     /** Expected Zserio core version string. */
-    public static final String EXPECTED_ZSERIO_VERSION_STRING = "2.20.0";
+    public static final String EXPECTED_ZSERIO_VERSION_STRING = "2.20.1";
 
     /** Zserio BIN version string. */
     public static final String BIN_VERSION_STRING = "1.0";

@@ -3,6 +3,7 @@ package zserio.runtime.json;
 import static org.junit.Assert.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
@@ -13,10 +14,13 @@ import org.junit.jupiter.api.Test;
 
 import zserio.runtime.ZserioError;
 import zserio.runtime.io.BitBuffer;
+import zserio.runtime.io.ByteArrayBitStreamReader;
+import zserio.runtime.io.ReadLimits;
 
 import test_object.CreatorBitmask;
 import test_object.CreatorEnum;
 import test_object.CreatorObject;
+import test_object.CreatorRecursive;
 
 public class JsonReaderTest
 {
@@ -239,6 +243,48 @@ public class JsonReaderTest
     }
 
     @Test
+    public void readBitBufferOfWholeBytes() throws IOException
+    {
+        final Reader reader = new StringReader("{\n"
+                + "    \"value\": 13,\n"
+                + "    \"nested\": {\n"
+                + "        \"value\": 10,\n"
+                + "        \"text\": \"nested\",\n"
+                + "        \"externData\": {\n"
+                + "             \"buffer\": [\n"
+                + "                 203,\n"
+                + "                 240\n"
+                + "             ],\n"
+                + "             \"bitSize\": 16\n"
+                + "        },\n"
+                + "        \"bytesData\": {\n"
+                + "           \"buffer\": [\n"
+                + "               202,\n"
+                + "               254\n"
+                + "           ]\n"
+                + "        },\n"
+                + "        \"creatorEnum\": -1,\n"
+                + "        \"creatorBitmask\": 1\n"
+                + "    }\n"
+                + "}");
+
+        final JsonReader jsonReader = new JsonReader(reader);
+        final Object zserioObject = jsonReader.read(CreatorObject.typeInfo());
+        assertTrue(zserioObject != null);
+        final CreatorObject creatorObject = (CreatorObject)zserioObject;
+
+        final BitBuffer externData = creatorObject.getNested().getExternData();
+        assertEquals(new BitBuffer(new byte[] {(byte)0xCB, (byte)0xF0}, 16), externData);
+
+        // the content of the extern is read up to its last bit
+        final ByteArrayBitStreamReader bitReader = new ByteArrayBitStreamReader(externData);
+        assertEquals(16, bitReader.getBufferBitSize());
+        assertEquals(0xCBF0, bitReader.readBits(16));
+
+        jsonReader.close();
+    }
+
+    @Test
     public void readEmptyBytes() throws IOException
     {
         final Reader reader = new StringReader("{\n"
@@ -338,6 +384,64 @@ public class JsonReaderTest
         assertEquals("JsonParser:2:1: Unexpected token: VALUE ('value'), expecting KEY_SEPARATOR!",
                 exception.getMessage());
         jsonReader.close();
+    }
+
+    @Test
+    public void readRecursiveObject() throws IOException
+    {
+        // 2 nested objects and the array of the innermost one are 3 levels
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(3);
+        try (final JsonReader jsonReader = new JsonReader(new StringReader(makeRecursiveJson(2)), readLimits))
+        {
+            final CreatorRecursive recursive =
+                    assertInstanceOf(CreatorRecursive.class, jsonReader.read(CreatorRecursive.typeInfo()));
+            assertEquals(0, recursive.getValue());
+            assertEquals(1, recursive.getNested().getValue());
+            assertEquals(2, recursive.getNested().getNested().getValue());
+            assertEquals(0, recursive.getNested().getNested().getChildren().length);
+        }
+    }
+
+    @Test
+    public void readRecursiveObjectDefaultMaxDepth() throws IOException
+    {
+        // at most 300 levels, so that a runtime without a default depth limit does not build an endless chain
+        final int numLevels = (int)Math.min(ReadLimits.DEFAULT_MAX_DEPTH, 300);
+        try (final JsonReader jsonReader = new JsonReader(
+                     new StringReader(makeRecursiveJson(numLevels, false))))
+        {
+            assertInstanceOf(CreatorRecursive.class, jsonReader.read(CreatorRecursive.typeInfo()));
+        }
+    }
+
+    @Test
+    public void readRecursiveObjectUnlimited() throws IOException
+    {
+        // more levels than the shipped default allows
+        final int numLevels = 300;
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(ReadLimits.UNLIMITED);
+        try (final JsonReader jsonReader = new JsonReader(
+                     new StringReader(makeRecursiveJson(numLevels)), readLimits))
+        {
+            assertInstanceOf(CreatorRecursive.class, jsonReader.read(CreatorRecursive.typeInfo()));
+        }
+    }
+
+    @Test
+    public void recursiveObjectMaxDepthException() throws IOException
+    {
+        final ReadLimits readLimits = new ReadLimits();
+        readLimits.setMaxDepth(2);
+        try (final JsonReader jsonReader = new JsonReader(new StringReader(makeRecursiveJson(2)), readLimits))
+        {
+            final ZserioError exception =
+                    assertThrows(ZserioError.class, () -> jsonReader.read(CreatorRecursive.typeInfo()));
+            assertEquals("ZserioTreeCreator: Depth limit exceeded while creating a recursive type! "
+                            + "(JsonParser:1:72)",
+                    exception.getMessage());
+        }
     }
 
     @Test
@@ -574,6 +678,32 @@ public class JsonReaderTest
     }
 
     @Test
+    public void bitBufferSizeOutOfRangeException() throws IOException
+    {
+        final Reader reader = new StringReader("{\n"
+                + "    \"nested\": {\n"
+                + "        \"externData\": {\n"
+                + "             \"buffer\": [\n"
+                + "                 255\n"
+                + "             ],\n"
+                + "             \"bitSize\": 9\n"
+                + "        }\n"
+                + "    }\n"
+                + "}");
+
+        final JsonReader jsonReader = new JsonReader(reader);
+        final ZserioError exception =
+                assertThrows(ZserioError.class, () -> jsonReader.read(CreatorObject.typeInfo()));
+        assertEquals("JsonReader: BitBuffer: Bit size 9 out of range for given buffer byte size 1! "
+                        + "(JsonParser:9:5)",
+                exception.getMessage());
+        // the error keeps the refusal of the bit buffer as its cause
+        assertInstanceOf(ZserioError.class, exception.getCause());
+        assertInstanceOf(IllegalArgumentException.class, exception.getCause().getCause());
+        jsonReader.close();
+    }
+
+    @Test
     public void bigBytesByteValueException() throws IOException
     {
         final Reader reader = new StringReader("{\n"
@@ -681,5 +811,24 @@ public class JsonReaderTest
                 assertThrows(ZserioError.class, () -> jsonReader.read(CreatorObject.typeInfo()));
         assertEquals(expectedMessage, exception.getMessage());
         jsonReader.close();
+    }
+
+    // JSON of a recursive object: a chain of the given number of nested objects, the innermost one with an
+    // array
+    private static String makeRecursiveJson(int numNested)
+    {
+        return makeRecursiveJson(numNested, true);
+    }
+
+    // the chain needs numNested levels, one more with the empty array
+    private static String makeRecursiveJson(int numNested, boolean withEmptyArray)
+    {
+        final StringBuilder json = new StringBuilder();
+        for (int i = 0; i < numNested; ++i)
+            json.append("{\"value\": ").append(i).append(", \"nested\": ");
+        json.append("{\"value\": ").append(numNested).append(withEmptyArray ? ", \"children\": []}" : "}");
+        for (int i = 0; i < numNested; ++i)
+            json.append("}");
+        return json.toString();
     }
 }

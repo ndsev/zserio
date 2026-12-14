@@ -38,6 +38,7 @@ add_custom_test(array_types
     SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/cpp/ArraysMappingTest.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/cpp/AutoArrayBitfieldParamTest.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/cpp/AutoArrayEmptyCompoundsTest.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/cpp/AutoArrayStructRecursionTest.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/cpp/AutoArraySubtypedUInt8Test.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/cpp/AutoArrayUInt8Test.cpp

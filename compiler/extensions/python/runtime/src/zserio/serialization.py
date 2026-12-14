@@ -7,6 +7,7 @@ import typing
 from zserio.bitwriter import BitStreamWriter
 from zserio.bitbuffer import BitBuffer
 from zserio.bitreader import BitStreamReader
+from zserio.readlimits import ReadLimits
 
 
 def serialize(obj: typing.Any) -> BitBuffer:
@@ -38,7 +39,12 @@ def serialize(obj: typing.Any) -> BitBuffer:
     return BitBuffer(writer.byte_array, writer.bitposition)
 
 
-def deserialize(obj_class: typing.Type[typing.Any], bitbuffer: BitBuffer, *args) -> typing.Any:
+def deserialize(
+    obj_class: typing.Type[typing.Any],
+    bitbuffer: BitBuffer,
+    *args,
+    read_limits: typing.Optional[ReadLimits] = None,
+) -> typing.Any:
     """
     Deserializes bit buffer to the generated object.
 
@@ -51,14 +57,19 @@ def deserialize(obj_class: typing.Type[typing.Any], bitbuffer: BitBuffer, *args)
         bitbuffer = zserio.BitBuffer(b'\\x00\\x01\\xBD\\x5A', 31)
         obj = zserio.deserialize(SomeZserioObject, bitbuffer, 0xAB)
 
+        read_limits = zserio.ReadLimits()
+        read_limits.set_memory_limit(256 * 1024 * 1024)
+        obj = zserio.deserialize(SomeZserioObject, bitbuffer, 0xAB, read_limits=read_limits)
+
     :param obj_class: Class instance of the generated object to deserialize.
     :param bitbuffer: Bit buffer which represents generated object in binary format.
     :param args: Additional arguments needed for obj_class.from_reader method.
+    :param read_limits: Limits which bound the memory created while reading, default limits if None.
     :returns: Generated object created from given bit buffer.
     :raises PythonRuntimeException: Throws in case of any error during deserialization.
     """
 
-    reader = BitStreamReader.from_bitbuffer(bitbuffer)
+    reader = BitStreamReader.from_bitbuffer(bitbuffer, read_limits=read_limits)
 
     return obj_class.from_reader(reader, *args)
 
@@ -94,7 +105,12 @@ def serialize_to_bytes(obj: typing.Any) -> bytes:
     return writer.byte_array
 
 
-def deserialize_from_bytes(obj_class: typing.Type[typing.Any], buffer: bytes, *args) -> typing.Any:
+def deserialize_from_bytes(
+    obj_class: typing.Type[typing.Any],
+    buffer: bytes,
+    *args,
+    read_limits: typing.Optional[ReadLimits] = None,
+) -> typing.Any:
     """
     Deserializes byte buffer to the generated object.
 
@@ -114,13 +130,14 @@ def deserialize_from_bytes(obj_class: typing.Type[typing.Any], buffer: bytes, *a
     :param obj_class: Class instance of the generated object to deserialize.
     :param buffer: Byte buffer which represents generated object in binary format.
     :param args: Additional arguments needed for obj_class.from_reader method.
+    :param read_limits: Limits which bound the memory created while reading, default limits if None.
     :returns: Generated object created from given byte buffer.
     :raises PythonRuntimeException: Throws in case of any error during deserialization.
     """
 
     bitbuffer = BitBuffer(buffer)
 
-    return deserialize(obj_class, bitbuffer, *args)
+    return deserialize(obj_class, bitbuffer, *args, read_limits=read_limits)
 
 
 def serialize_to_file(obj: typing.Any, filename: str) -> None:
@@ -149,7 +166,12 @@ def serialize_to_file(obj: typing.Any, filename: str) -> None:
     writer.to_file(filename)
 
 
-def deserialize_from_file(obj_class: typing.Type[typing.Any], filename: str, *args) -> typing.Any:
+def deserialize_from_file(
+    obj_class: typing.Type[typing.Any],
+    filename: str,
+    *args,
+    read_limits: typing.Optional[ReadLimits] = None,
+) -> typing.Any:
     """
     Deserializes file to the generated object.
 
@@ -166,11 +188,12 @@ def deserialize_from_file(obj_class: typing.Type[typing.Any], filename: str, *ar
     :param obj_class: Class instance of the generated object to deserialize.
     :param filename: File which represents generated object in binary format.
     :param args: Additional arguments needed for obj_class.from_reader method.
+    :param read_limits: Limits which bound the memory created while reading, default limits if None.
     :returns: Generated object created from given file contents.
     :raises PythonRuntimeException: Throws in case of any error during deserialization.
     """
 
-    reader = BitStreamReader.from_file(filename)
+    reader = BitStreamReader.from_file(filename, read_limits=read_limits)
 
     return obj_class.from_reader(reader, *args)
 

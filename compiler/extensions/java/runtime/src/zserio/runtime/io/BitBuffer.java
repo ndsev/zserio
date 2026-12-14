@@ -2,6 +2,7 @@ package zserio.runtime.io;
 
 import java.nio.ByteBuffer;
 
+import zserio.runtime.BitPositionUtil;
 import zserio.runtime.HashCodeUtil;
 
 /**
@@ -30,15 +31,15 @@ public final class BitBuffer implements Comparable<BitBuffer>
      * @param buffer  Byte buffer to construct from.
      * @param bitSize Number of bits stored in buffer to use.
      *
-     * @throws IllegalArgumentException If the number of bits is bigger than buffer size.
+     * @throws IllegalArgumentException If the number of bits is negative or bigger than buffer size.
      */
     public BitBuffer(byte[] buffer, long bitSize) throws IllegalArgumentException
     {
-        final int byteSize = (int)((bitSize + 7) / 8);
-        if (buffer.length < byteSize)
+        if (bitSize < 0 || bitSize > (long)buffer.length * 8)
             throw new IllegalArgumentException("BitBuffer: Bit size " + bitSize +
                     " out of range for given buffer byte size " + buffer.length + "!");
 
+        final int byteSize = (int)BitPositionUtil.bitSizeToByteSize(bitSize);
         this.buffer = new byte[byteSize];
         System.arraycopy(buffer, 0, this.buffer, 0, byteSize);
         this.bitSize = bitSize;
@@ -162,7 +163,7 @@ public final class BitBuffer implements Comparable<BitBuffer>
      */
     public int getByteSize()
     {
-        return (int)((bitSize + 7) / 8);
+        return (int)BitPositionUtil.bitSizeToByteSize(bitSize);
     }
 
     private byte getMaskedLastByte()

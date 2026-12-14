@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include "array_types/auto_array_struct_recursion/AutoArrayRecursion.h"
 #include "gtest/gtest.h"
 #include "zserio/SerializeUtil.h"
@@ -169,6 +171,62 @@ TEST_F(AutoArrayStructRecursionTest, writeReadFileLength1)
 TEST_F(AutoArrayStructRecursionTest, writeReadFileLength2)
 {
     checkWriteReadFile(AUTO_ARRAY_LENGTH2);
+}
+
+namespace
+{
+
+// a chain of objects, each one the only element of the array of its parent, the last one with an empty array
+AutoArrayRecursion createChain(size_t numNestedObjects)
+{
+    AutoArrayRecursion object;
+    object.setId(0);
+    for (size_t i = 0; i < numNestedObjects; ++i)
+    {
+        AutoArrayRecursion parent;
+        parent.setId(static_cast<uint8_t>(i + 1));
+        parent.getAutoArrayRecursion().push_back(std::move(object));
+        object = std::move(parent);
+    }
+
+    return object;
+}
+
+} // namespace
+
+TEST_F(AutoArrayStructRecursionTest, readMaxDepth)
+{
+    // the array of each object is one level, also the empty array of the last one
+    const size_t numNestedObjects = 10;
+    AutoArrayRecursion autoArrayRecursion = createChain(numNestedObjects);
+    const auto buffer = zserio::serialize(autoArrayRecursion);
+
+    zserio::ReadLimits readLimits;
+    readLimits.setMaxDepth(numNestedObjects + 1);
+    ASSERT_EQ(autoArrayRecursion, zserio::deserialize<AutoArrayRecursion>(buffer, readLimits));
+
+    readLimits.setMaxDepth(numNestedObjects);
+    ASSERT_THROW(zserio::deserialize<AutoArrayRecursion>(buffer, readLimits), zserio::CppRuntimeException);
+}
+
+TEST_F(AutoArrayStructRecursionTest, readDefaultMaxDepth)
+{
+    // at most 300 levels, so that a runtime built without a depth limit does not build an endless chain
+    const size_t numLevels =
+            static_cast<size_t>(std::min<uint64_t>(zserio::ReadLimits::DEFAULT_MAX_DEPTH, 300));
+    if (numLevels == 0)
+    {
+        // a default of 0 levels allows no array of the type, not even an empty one
+        AutoArrayRecursion leaf = createChain(0);
+        const auto buffer = zserio::serialize(leaf);
+        ASSERT_THROW(zserio::deserialize<AutoArrayRecursion>(buffer), zserio::CppRuntimeException);
+        return;
+    }
+
+    // the empty array of the last object is a level as well
+    AutoArrayRecursion autoArrayRecursion = createChain(numLevels - 1);
+    const auto buffer = zserio::serialize(autoArrayRecursion);
+    ASSERT_EQ(autoArrayRecursion, zserio::deserialize<AutoArrayRecursion>(buffer));
 }
 
 } // namespace auto_array_struct_recursion

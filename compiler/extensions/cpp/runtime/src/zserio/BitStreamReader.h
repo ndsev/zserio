@@ -6,6 +6,7 @@
 #include <string>
 
 #include "zserio/BitBuffer.h"
+#include "zserio/ReadLimits.h"
 #include "zserio/RebindAlloc.h"
 #include "zserio/Span.h"
 #include "zserio/String.h"
@@ -68,9 +69,11 @@ public:
          *
          * \param readBuffer Span to the buffer to read.
          * \param readBufferBitSize Size of the buffer in bits.
+         * \param maxArrayPrealloc Maximum initial array allocation in bytes.
+         * \param readLimits Limits which bound the memory created and the depth read while reading.
          */
-        explicit ReaderContext(
-                Span<const uint8_t> readBuffer, size_t readBufferBitSize, size_t maxArrayPrealloc);
+        explicit ReaderContext(Span<const uint8_t> readBuffer, size_t readBufferBitSize,
+                size_t maxArrayPrealloc, const ReadLimits& readLimits = ReadLimits());
 
         /**
          * Destructor.
@@ -99,6 +102,12 @@ public:
         BitPosType bitIndex; /**< Current bit index. */
 
         const size_t maxArrayPreallocation; /**< Maximum initial array allocation. */
+
+        const uint64_t memoryLimit; /**< Memory limit in bytes for all arrays read by this reader. */
+        uint64_t memoryUsed; /**< Memory in bytes charged against the memory limit so far. */
+
+        const uint64_t maxDepth; /**< Maximum nesting depth of recursive types. */
+        uint64_t depth; /**< Current nesting depth of recursive types. */
     };
 
     /**
@@ -107,17 +116,20 @@ public:
      * \param buffer Pointer to the buffer to read.
      * \param bufferByteSize Size of the buffer in bytes.
      * \param maxArrayPrealloc Maximum preallocation for arrays.
+     * \param readLimits Limits which bound the memory created and the depth read while reading.
      */
-    explicit BitStreamReader(
-            const uint8_t* buffer, size_t bufferByteSize, ArrayPreallocation maxArrayPrealloc = {});
+    explicit BitStreamReader(const uint8_t* buffer, size_t bufferByteSize,
+            ArrayPreallocation maxArrayPrealloc = {}, const ReadLimits& readLimits = ReadLimits());
 
     /**
      * Constructor from buffer passed as a Span.
      *
      * \param buffer Buffer to read.
      * \param maxArrayPrealloc Maximum preallocation for arrays.
+     * \param readLimits Limits which bound the memory created and the depth read while reading.
      */
-    explicit BitStreamReader(Span<const uint8_t> buffer, ArrayPreallocation maxArrayPrealloc = {});
+    explicit BitStreamReader(Span<const uint8_t> buffer, ArrayPreallocation maxArrayPrealloc = {},
+            const ReadLimits& readLimits = ReadLimits());
 
     /**
      * Constructor from buffer passed as a Span with exact bit size.
@@ -125,9 +137,10 @@ public:
      * \param buffer Buffer to read.
      * \param bufferBitSize Size of the buffer in bits.
      * \param maxArrayPrealloc Maximum preallocation for arrays.
+     * \param readLimits Limits which bound the memory created and the depth read while reading.
      */
-    explicit BitStreamReader(
-            Span<const uint8_t> buffer, size_t bufferBitSize, ArrayPreallocation maxArrayPrealloc = {});
+    explicit BitStreamReader(Span<const uint8_t> buffer, size_t bufferBitSize,
+            ArrayPreallocation maxArrayPrealloc = {}, const ReadLimits& readLimits = ReadLimits());
 
     /**
      * Constructor from raw buffer with exact bit size.
@@ -135,19 +148,22 @@ public:
      * \param buffer Pointer to buffer to read.
      * \param bufferBitSize Size of the buffer in bits.
      * \param maxArrayPrealloc Maximum preallocation for arrays.
+     * \param readLimits Limits which bound the memory created and the depth read while reading.
      */
-    explicit BitStreamReader(
-            const uint8_t* buffer, size_t bufferBitSize, BitsTag, ArrayPreallocation maxArrayPrealloc = {});
+    explicit BitStreamReader(const uint8_t* buffer, size_t bufferBitSize, BitsTag,
+            ArrayPreallocation maxArrayPrealloc = {}, const ReadLimits& readLimits = ReadLimits());
 
     /**
      * Constructor from bit buffer.
      *
      * \param bitBuffer Bit buffer to read from.
      * \param maxArrayPrealloc Maximum preallocation for arrays.
+     * \param readLimits Limits which bound the memory created and the depth read while reading.
      */
     template <typename ALLOC>
-    explicit BitStreamReader(const BasicBitBuffer<ALLOC>& bitBuffer, ArrayPreallocation maxArrayPrealloc = {}) :
-            BitStreamReader(bitBuffer.getData(), bitBuffer.getBitSize(), maxArrayPrealloc)
+    explicit BitStreamReader(const BasicBitBuffer<ALLOC>& bitBuffer, ArrayPreallocation maxArrayPrealloc = {},
+            const ReadLimits& readLimits = ReadLimits()) :
+            BitStreamReader(bitBuffer.getData(), bitBuffer.getBitSize(), maxArrayPrealloc, readLimits)
     {}
 
     /**
@@ -447,11 +463,155 @@ public:
         return m_context.maxArrayPreallocation;
     }
 
+    /**
+     * Gets the memory limit in bytes for all arrays read by this reader.
+     *
+     * \return Memory limit, ReadLimits::UNLIMITED when the limit is switched off.
+     */
+    uint64_t getMemoryLimit() const
+    {
+        return m_context.memoryLimit;
+    }
+
+    /**
+     * Gets the memory in bytes charged against the memory limit so far.
+     *
+     * \return Charged memory.
+     */
+    uint64_t getMemoryUsed() const
+    {
+        return m_context.memoryUsed;
+    }
+
+    /**
+     * Charges the memory an array read will create against the memory limit.
+     *
+     * Called once per array, before its first element is created.
+     *
+     * \param numElements Number of array elements.
+     * \param elementSize Size of one array element in memory in bytes.
+     *
+     * \throw CppRuntimeException When the charged memory would exceed the memory limit.
+     */
+    void chargeArrayMemory(size_t numElements, size_t elementSize)
+    {
+        if (numElements == 0)
+        {
+            return;
+        }
+
+        const uint64_t available = m_context.memoryLimit - m_context.memoryUsed;
+        if (elementSize != 0 && static_cast<uint64_t>(numElements) > available / elementSize)
+        {
+            throw CppRuntimeException("BitStreamReader: Memory limit exceeded while reading an array!");
+        }
+        m_context.memoryUsed += static_cast<uint64_t>(numElements) * elementSize;
+    }
+
+    /**
+     * Gets the maximum nesting depth of recursive types.
+     *
+     * \return Maximum depth, ReadLimits::UNLIMITED when the limit is switched off.
+     */
+    uint64_t getMaxDepth() const
+    {
+        return m_context.maxDepth;
+    }
+
+    /**
+     * Gets the current nesting depth of recursive types.
+     *
+     * \return Number of nesting levels entered and not yet left.
+     */
+    uint64_t getDepth() const
+    {
+        return m_context.depth;
+    }
+
+    /**
+     * Enters one nesting level of a recursive type.
+     *
+     * Called when the read of a recursive field starts. Each call must be paired with leaveRecursiveRead()
+     * when the read ends, use detail::ReadDepthGuard for that.
+     *
+     * \throw CppRuntimeException When the nesting depth would exceed the maximum depth.
+     */
+    void enterRecursiveRead()
+    {
+        if (m_context.depth >= m_context.maxDepth)
+        {
+            throwDepthLimitExceeded();
+        }
+        ++m_context.depth;
+    }
+
+    /**
+     * Leaves one nesting level of a recursive type.
+     */
+    void leaveRecursiveRead()
+    {
+        --m_context.depth;
+    }
+
 private:
+    [[noreturn]] static void throwDepthLimitExceeded();
+
     uint8_t readByte();
 
     ReaderContext m_context;
 };
+
+namespace detail
+{
+
+/**
+ * Guard which enters one nesting level of a recursive type for its lifetime.
+ *
+ * Generated code creates it as the first statement of the read of a recursive field. The level is left
+ * when the guard goes out of scope, also by an exception.
+ */
+class ReadDepthGuard
+{
+public:
+    /**
+     * Constructor enters one nesting level.
+     *
+     * \param in Reader which counts the nesting depth.
+     *
+     * \throw CppRuntimeException When the nesting depth would exceed the maximum depth.
+     */
+    explicit ReadDepthGuard(BitStreamReader& in) :
+            m_in(in)
+    {
+        m_in.enterRecursiveRead();
+    }
+
+    /**
+     * Destructor leaves the nesting level.
+     */
+    ~ReadDepthGuard()
+    {
+        m_in.leaveRecursiveRead();
+    }
+
+    /**
+     * Copying and moving is disallowed!
+     * \{
+     */
+    ReadDepthGuard(const ReadDepthGuard&) = delete;
+    ReadDepthGuard& operator=(const ReadDepthGuard&) = delete;
+
+    ReadDepthGuard(ReadDepthGuard&&) = delete;
+    ReadDepthGuard& operator=(ReadDepthGuard&&) = delete;
+    /**
+     * \}
+     */
+
+private:
+    BitStreamReader& m_in;
+};
+
+} // namespace detail
 
 } // namespace zserio
 

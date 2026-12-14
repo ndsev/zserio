@@ -3,7 +3,7 @@ import zserio
 
 import ArrayTypes
 
-from testutils import getApiDir
+from testutils import getApiDir, raisedRecursionLimit
 
 
 class PackedAutoArrayStructRecursionTest(ArrayTypes.TestCase):
@@ -51,6 +51,41 @@ class PackedAutoArrayStructRecursionTest(ArrayTypes.TestCase):
 
     def testWriteReadFileLength3(self):
         self._checkWriteReadFile(self.AUTO_ARRAY_LENGTH3)
+
+    def testReadMaxDepth(self):
+        # the packed array of each object is one level, also the empty array of the last one
+        numNestedObjects = 10
+        obj = self._createChain(numNestedObjects)
+        bitBuffer = zserio.serialize(obj)
+
+        readLimits = zserio.ReadLimits()
+        readLimits.set_max_depth(numNestedObjects + 1)
+        self.assertEqual(
+            obj, zserio.deserialize(self.api.PackedAutoArrayRecursion, bitBuffer, read_limits=readLimits)
+        )
+
+        readLimits.set_max_depth(numNestedObjects)
+        with self.assertRaises(zserio.PythonRuntimeException) as context:
+            zserio.deserialize(self.api.PackedAutoArrayRecursion, bitBuffer, read_limits=readLimits)
+        self.assertEqual(
+            "BitStreamReader: Depth limit exceeded while reading a recursive type!", str(context.exception)
+        )
+
+    def testReadDefaultMaxDepth(self):
+        # at most 300 levels, so that a runtime without a default depth limit builds no endless chain
+        numLevels = min(zserio.readlimits.DEFAULT_MAX_DEPTH, 300)
+        if numLevels == 0:
+            # a default of 0 levels allows no array of the type, not even an empty one
+            bitBuffer = zserio.serialize(self._createChain(0))
+            with self.assertRaises(zserio.PythonRuntimeException):
+                zserio.deserialize(self.api.PackedAutoArrayRecursion, bitBuffer)
+            return
+
+        # the empty array of the last object is a level as well
+        obj = self._createChain(numLevels - 1)
+        with raisedRecursionLimit():
+            bitBuffer = zserio.serialize(obj)
+            self.assertEqual(obj, zserio.deserialize(self.api.PackedAutoArrayRecursion, bitBuffer))
 
     def _checkBitSizeOf(self, numElements):
         packedAutoArrayRecursion = self._createPackedAutoArrayRecursion(numElements)
@@ -141,3 +176,12 @@ class PackedAutoArrayStructRecursionTest(ArrayTypes.TestCase):
     AUTO_ARRAY_LENGTH1 = 1
     AUTO_ARRAY_LENGTH2 = 5
     AUTO_ARRAY_LENGTH3 = 10
+
+    def _createChain(self, numNestedObjects):
+        # a chain of objects, each one the only element of the packed array of its parent, the last one with an
+        # empty array
+        obj = self.api.PackedAutoArrayRecursion(0, [])
+        for i in range(numNestedObjects):
+            obj = self.api.PackedAutoArrayRecursion((i + 1) % 256, [obj])
+
+        return obj

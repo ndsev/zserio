@@ -39,4 +39,21 @@ public class BitPositionUtilTest
         assertEquals(8, BitPositionUtil.bytesToBits(1L));
         assertEquals(16, BitPositionUtil.bytesToBits(2L));
     }
+
+    @Test
+    public void bitSizeToByteSize()
+    {
+        assertEquals(0, BitPositionUtil.bitSizeToByteSize(0L));
+        assertEquals(1, BitPositionUtil.bitSizeToByteSize(1L));
+        assertEquals(1, BitPositionUtil.bitSizeToByteSize(7L));
+        assertEquals(1, BitPositionUtil.bitSizeToByteSize(8L));
+        assertEquals(2, BitPositionUtil.bitSizeToByteSize(9L));
+        assertEquals(2, BitPositionUtil.bitSizeToByteSize(16L));
+        assertEquals(3, BitPositionUtil.bitSizeToByteSize(17L));
+
+        // the conversion is exact up to the largest bit size
+        assertEquals(Long.MAX_VALUE / 8, BitPositionUtil.bitSizeToByteSize(Long.MAX_VALUE - 7));
+        assertEquals(Long.MAX_VALUE / 8 + 1, BitPositionUtil.bitSizeToByteSize(Long.MAX_VALUE - 6));
+        assertEquals(Long.MAX_VALUE / 8 + 1, BitPositionUtil.bitSizeToByteSize(Long.MAX_VALUE));
+    }
 }

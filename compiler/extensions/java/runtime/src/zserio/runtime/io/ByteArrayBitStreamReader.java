@@ -4,6 +4,7 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.math.BigInteger;
 
+import zserio.runtime.BitPositionUtil;
 import zserio.runtime.FloatUtil;
 
 /**
@@ -29,10 +30,25 @@ public class ByteArrayBitStreamReader extends ByteArrayBitStreamBase implements 
      */
     public ByteArrayBitStreamReader(final byte[] bytes, int maxPreallocatedArraySize)
     {
+        this(bytes, maxPreallocatedArraySize, new ReadLimits());
+    }
+
+    /**
+     * Constructs object containing given bytes with a given byte order, a maximum preallocated array size and
+     * read limits.
+     *
+     * @param bytes Array of bytes to construct from.
+     * @param maxPreallocatedArraySize Maximum size of a preallocated array during reading.
+     * @param readLimits Limits which bound the memory created and the depth read while reading.
+     */
+    public ByteArrayBitStreamReader(final byte[] bytes, int maxPreallocatedArraySize, ReadLimits readLimits)
+    {
         this.buffer = new byte[bytes.length];
         System.arraycopy(bytes, 0, this.buffer, 0, bytes.length);
         this.lastByteBits = 8;
         this.maxPreallocatedArraySize = maxPreallocatedArraySize;
+        this.memoryLimit = readLimits.getMemoryLimit(bytes.length);
+        this.maxDepth = readLimits.getMaxDepth();
     }
 
     /**
@@ -53,10 +69,25 @@ public class ByteArrayBitStreamReader extends ByteArrayBitStreamBase implements 
      */
     public ByteArrayBitStreamReader(final BitBuffer bitBuffer, int maxPreallocatedArraySize)
     {
+        this(bitBuffer, maxPreallocatedArraySize, new ReadLimits());
+    }
+
+    /**
+     * Constructs object using given bit buffer, a maximum preallocated array size and read limits.
+     *
+     * @param bitBuffer Bit buffer to construct from.
+     * @param maxPreallocatedArraySize Maximum size of a preallocated array during reading.
+     * @param readLimits Limits which bound the memory created and the depth read while reading.
+     */
+    public ByteArrayBitStreamReader(
+            final BitBuffer bitBuffer, int maxPreallocatedArraySize, ReadLimits readLimits)
+    {
         buffer = bitBuffer.getBuffer();
         final byte lastBits = (byte)(bitBuffer.getBitSize() % 8);
         lastByteBits = lastBits == 0 ? 8 : lastBits;
         this.maxPreallocatedArraySize = maxPreallocatedArraySize;
+        this.memoryLimit = readLimits.getMemoryLimit(buffer.length);
+        this.maxDepth = readLimits.getMaxDepth();
     }
 
     /**
@@ -79,11 +110,28 @@ public class ByteArrayBitStreamReader extends ByteArrayBitStreamBase implements 
      */
     public ByteArrayBitStreamReader(final byte[] bytes, long bitSize, int maxPreallocatedArraySize)
     {
+        this(bytes, bitSize, maxPreallocatedArraySize, new ReadLimits());
+    }
+
+    /**
+     * Constructs object containing given bytes with exact bit size, a maximum preallocated array size and
+     * read limits.
+     *
+     * @param bytes Array of bytes to construct from.
+     * @param bitSize Size of the buffer in bits.
+     * @param maxPreallocatedArraySize Maximum size of a preallocated array during reading.
+     * @param readLimits Limits which bound the memory created and the depth read while reading.
+     */
+    public ByteArrayBitStreamReader(
+            final byte[] bytes, long bitSize, int maxPreallocatedArraySize, ReadLimits readLimits)
+    {
         this.buffer = new byte[bytes.length];
         System.arraycopy(bytes, 0, this.buffer, 0, bytes.length);
         final byte lastBits = (byte)(bitSize % 8);
         lastByteBits = lastBits == 0 ? 8 : lastBits;
         this.maxPreallocatedArraySize = maxPreallocatedArraySize;
+        this.memoryLimit = readLimits.getMemoryLimit(bytes.length);
+        this.maxDepth = readLimits.getMaxDepth();
     }
 
     @Override
@@ -626,7 +674,7 @@ public class ByteArrayBitStreamReader extends ByteArrayBitStreamBase implements 
         }
         final int numBytesToRead = bitSize / 8;
         final byte numRestBits = (byte)(bitSize - numBytesToRead * 8);
-        final int byteSize = (bitSize + 7) / 8;
+        final int byteSize = (int)BitPositionUtil.bitSizeToByteSize(bitSize);
         final byte[] readBuffer = new byte[byteSize];
         if (bitOffset != 0)
         {
@@ -667,6 +715,62 @@ public class ByteArrayBitStreamReader extends ByteArrayBitStreamBase implements 
     public int getMaxPreallocatedArraySize()
     {
         return maxPreallocatedArraySize;
+    }
+
+    @Override
+    public long getMemoryLimit()
+    {
+        return memoryLimit;
+    }
+
+    @Override
+    public long getMemoryUsed()
+    {
+        return memoryUsed;
+    }
+
+    @Override
+    public void chargeArrayMemory(int numElements, int elementSize) throws IOException
+    {
+        if (numElements <= 0 || elementSize <= 0)
+            return;
+
+        // both factors are below 2^31, so the 64-bit product cannot overflow
+        final long charge = (long)numElements * elementSize;
+        if (charge > memoryLimit - memoryUsed)
+            throw new IOException("ByteArrayBitStreamReader: Memory limit exceeded while reading an array!");
+
+        memoryUsed += charge;
+    }
+
+    @Override
+    public long getMaxDepth()
+    {
+        return maxDepth;
+    }
+
+    @Override
+    public long getDepth()
+    {
+        return depth;
+    }
+
+    @Override
+    public void enterRecursiveRead() throws IOException
+    {
+        if (depth >= maxDepth)
+        {
+            throw new IOException(
+                    "ByteArrayBitStreamReader: Depth limit exceeded while reading a recursive type!");
+        }
+
+        ++depth;
+    }
+
+    @Override
+    public void leaveRecursiveRead()
+    {
+        --depth;
     }
 
     @Override
@@ -868,7 +972,7 @@ public class ByteArrayBitStreamReader extends ByteArrayBitStreamBase implements 
     private static final long VARSIZE_MAX_VALUE = (1 << 31) - 1;
 
     /** Default for the maximum array size used for the initial preallocation during reading. */
-    private static final int MAX_PREALLOCATED_ARRAY_SIZE_DEFAULT = 1024;
+    static final int MAX_PREALLOCATED_ARRAY_SIZE_DEFAULT = 1024;
 
     /**
      * The underlying byte array.
@@ -878,4 +982,16 @@ public class ByteArrayBitStreamReader extends ByteArrayBitStreamBase implements 
 
     /** The maximum array size used for the initial preallocation during reading. */
     private final int maxPreallocatedArraySize;
+
+    /** The memory limit in bytes for all arrays read by this reader. */
+    private final long memoryLimit;
+
+    /** The memory in bytes charged against the memory limit so far. */
+    private long memoryUsed = 0;
+
+    /** The maximum nesting depth of recursive types. */
+    private final long maxDepth;
+
+    /** The current nesting depth of recursive types. */
+    private long depth = 0;
 }

@@ -36,6 +36,10 @@ For a **quick start** see the [Java Tutorial](https://github.com/ndsev/zserio-tu
 
 [Out of Memory Allocation Errors](#out-of-memory-allocation-errors)
 
+&nbsp; &nbsp; &nbsp; &nbsp; [Read Limits](#read-limits)
+
+[Division in Expressions](#division-in-expressions)
+
 ## Supported Java Versions
 
 Zserio Java generator supports the Java SE 8 (LTS), the Java SE 11 (LTS), the Java SE 17 (LTS) and the Java SE 21 (LTS).
@@ -222,3 +226,139 @@ Earlier Zserio versions (up to and including version 2.18.1) did not include thi
 set to 1024 elements by default to ensure protection in all cases. If stored array elements exceed this limit
 the array will be reallocated but this can have an effect on the overall performance, so please don't forget
 to choose a suitable limit for your application!
+
+### Read Limits
+
+Each reader limits the memory that reading can create and the nesting depth of recursive types that it reads.
+
+Before the first element of any array is read, the reader charges the number of elements multiplied by the size
+of one element in memory against its memory limit. The size of one element is the width of a primitive element,
+8 bytes for an element of an enum type and 24 bytes for any other object element (a reference and a minimal
+object). A read which would exceed the limit throws `IOException` with the message "ByteArrayBitStreamReader:
+Memory limit exceeded while reading an array!" (`zserio.runtime.ZserioError` from the `SerializeUtil` methods).
+
+A type is recursive when it contains a field of its own type; such a field is optional or an array. The
+generated code reads such data by nested calls, one per level, which use the stack. Each read of a recursive
+field enters one nesting level, an optional field when it is present, an array also when it is empty. A read
+which would exceed the maximum depth throws `IOException` with the message
+"ByteArrayBitStreamReader: Depth limit exceeded while reading a recursive type!" (`zserio.runtime.ZserioError`
+from the `SerializeUtil` methods). Schemas without recursive types are not affected.
+
+A chain of n values nested in one another therefore needs n levels through an optional field and n + 1 levels
+through an array, because the innermost, empty array counts as well. Valid data nested deeper than the maximum
+depth is refused, also data which earlier versions of zserio read. To read such data, raise the maximum depth by
+`setMaxDepth()` or, for the whole process, by the system property `zserio.readMaxDepth` (see below).
+
+By default, the memory limit is the larger of 64 MiB and 1024 times the size of the read buffer and the
+maximum depth is 256 levels. Both can be set by `zserio.runtime.io.ReadLimits`, which is accepted by the
+[`zserio.runtime.io.ByteArrayBitStreamReader`](https://zserio.org/doc/runtime/latest/java/zserio/runtime/io/ByteArrayBitStreamReader.html)
+constructors after the maximum preallocated array size and by the
+[`zserio.runtime.io.SerializeUtil.deserialize`](https://zserio.org/doc/runtime/latest/java/zserio/runtime/io/SerializeUtil.html)
+methods:
+
+```java
+final ReadLimits readLimits = new ReadLimits();
+readLimits.setMemoryLimit(256L * 1024 * 1024); // fixed limit in bytes
+// readLimits.setMemoryLimit(ReadLimits.UNLIMITED); // only UNLIMITED switches the limit off
+readLimits.setMaxDepth(1024); // maximum nesting depth of recursive types
+// readLimits.setMaxDepth(ReadLimits.UNLIMITED); // only UNLIMITED switches the limit off
+
+final SomeZserioObject object = SerializeUtil.deserialize(SomeZserioObject.class, bitBuffer, readLimits);
+```
+
+The default grows with the size of the input, and the size of the input is chosen by the sender: a sender of
+a 1 MiB message can still make a reader create about 1 GiB. A service which accepts large messages from peers
+it does not fully trust should therefore set a fixed limit which fits its own data.
+
+The limit belongs to one reader, and every reader starts with the whole limit. Each row of a SQLite table and
+each message of a service or pubsub is read by its own reader, so each of them gets the limit again, and the
+memory of all rows or messages which an application keeps adds up; a table read returns all its rows at once.
+The generated code creates these readers itself with the default limits; to lower what they may create, set
+lower defaults by the system properties below. An application which knows its data should set a fixed limit
+for its own reads, for example derived from the size of the buffer it reads:
+
+```java
+// memoryPerInputByte: the most memory per byte of input which the application's own data need
+final ReadLimits readLimits = new ReadLimits();
+readLimits.setMemoryLimit(memoryPerInputByte * bitBuffer.getByteSize());
+final SomeZserioObject object = SerializeUtil.deserialize(SomeZserioObject.class, bitBuffer, readLimits);
+```
+
+The defaults can be set for the whole process by the following system properties, which are read once when
+`ReadLimits` is loaded. They apply to readers which the generated code creates itself (SQLite tables, services
+and pubsub) as well:
+
+| System property | Default | Meaning |
+| --------------- | ------- | ------- |
+| `zserio.readMemoryLimitMin` | `67108864` | Minimum memory limit in bytes |
+| `zserio.readMemoryLimitFactor` | `1024` | Memory limit as a multiple of the read buffer size |
+| `zserio.readMaxDepth` | `256` | Maximum nesting depth of recursive types |
+
+The default limit is the larger of the minimum and of the factor times the size of the read buffer, so a value
+of 0 makes its part zero and both values 0 give a limit of 0 bytes. A value of -1 in either property switches
+the memory limit off (`ReadLimits.UNLIMITED`). A value which is not one of them is ignored and the built-in
+default applies.
+
+`zserio.readMaxDepth` is the maximum number of levels; 0 is a limit of 0 levels, which allows no recursive field
+to be read, and -1 switches the depth limit off. Any other value is ignored and the built-in default of 256
+levels applies.
+
+Please note that the limit bounds how far reading can grow; it is not a budget of the memory really used. The
+24 bytes per object element are a floor, not a bound: a real object, its fields and the objects it holds take
+more, by a factor which depends on the schema. One reader charges every array it reads, also when the same
+data are read again after the bit position was set back.
+
+An own implementation of `zserio.runtime.io.BitStreamReader` which does not override the methods for the
+memory limit has no memory limit, and one which does not override the methods for the depth limit
+(`getMaxDepth()`, `getDepth()`, `enterRecursiveRead()`, `leaveRecursiveRead()`) counts no levels and has no
+depth limit, as before this version.
+
+The JSON reader applies the same maximum depth when it creates the value of a recursive field;
+`zserio.runtime.json.JsonReader` and `zserio.runtime.creator.ZserioTreeCreator` accept `ReadLimits` as a
+constructor argument. A JSON input which is nested deeper throws `zserio.runtime.ZserioError` with the message
+"ZserioTreeCreator: Depth limit exceeded while creating a recursive type!". The JSON reader uses only the
+maximum depth of the `ReadLimits` it is given; it does not apply the memory limit.
+
+The maximum depth limits levels, it is not a bound on the stack. The values of a recursive type are kept on the
+heap, but each level costs the frames of the calls between two levels, and their size depends on the JVM, on
+whether the code runs interpreted or compiled, and on the schema. Applications which read on threads with a
+small stack should lower the maximum depth or give the thread a larger stack (`-Xss` or the stack size argument
+of `Thread`).
+
+For comparison, small test types needed up to 1052 bytes of stack per level before the code was compiled by the
+JIT compiler, measured with Java 11 on arm64. These figures hold for small types only.
+
+## Division in Expressions
+
+Expressions of a schema can divide by, or take the modulo by, values which are read from the data, for example
+in array lengths, conditions of optional fields, constraints, parameters and lengths of dynamic bit fields.
+Where such an integer division or modulo can divide by a value from the data, the generated code calls
+`zserio.runtime.CheckedDivision.checkedDivide()` or `zserio.runtime.CheckedDivision.checkedModulo()` instead of
+the plain operator. A divisor of zero throws `zserio.runtime.ZserioError` with the message "Division by zero in
+an expression!" or "Modulo by zero in an expression!" instead of `ArithmeticException`. A modulo whose
+expression needs `BigInteger`, because it involves `uint64`, `varuint` or `bit<64>` values, is calculated by
+`BigInteger.mod()`; where it calls the checked method and its divisor is negative, for example a signed field,
+it throws `zserio.runtime.ZserioError` with the message "Modulo by a negative value in an expression!" instead
+of `ArithmeticException`. All other results are the same as the results of the plain operators.
+
+A division or modulo keeps the plain operator when
+
+- neither operand reads data, so it contains no field, parameter, function call or array index; such an
+  expression stays a constant expression in constants and `case` labels, for example `TOTAL / (FLAG ? 2 : 4)`,
+  or
+- the divisor is a single literal, a single constant whose definition is a single literal or such a
+  constant, or `valueof` of a single enumeration item or bitmask value, and its value is not zero, for example
+  `value / 4` or `value / ITEM_SIZE` with `const uint32 ITEM_SIZE = 4;`.
+
+Every other integer division or modulo is checked, also when its divisor consists only of constants and its
+dividend reads data, for example `value / (FLAG ? 2 : 4)`, `value / -2`, or `value / TOTAL_SIZE` with
+`const uint32 TOTAL_SIZE = ITEM_SIZE * 2;`: the generated code evaluates such a definition in the arithmetic
+of Java. Floating point division is not checked.
+
+The three languages treat the most negative value of a signed type divided by minus one differently: C++ throws
+an exception, Java wraps around to the most negative value and its modulo gives 0, as before, and Python
+computes the exact result.
+
+With `-withTypeInfoCode`, the expression texts in the type information, which are the selector expression of a
+choice and the length of a dynamic bit field column in an SQL table, show the checked call where the generated
+code calls it.

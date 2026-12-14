@@ -8,6 +8,7 @@ import sys
 import importlib
 import subprocess
 import inspect
+import contextlib
 
 
 class TestConfig:
@@ -282,6 +283,25 @@ def assertPropertyPresent(test, userType, prop, *, readOnly):
             propAttr.fset,
             msg=f"Property '{prop}' setter is not set in '{userType.__name__}'! {_assertLocation()}",
         )
+
+
+@contextlib.contextmanager
+def raisedRecursionLimit(recursionLimit=10000):
+    """
+    Context manager which raises the recursion limit of Python for its lifetime.
+
+    Reading, writing and comparing deeply nested values of a recursive type uses up to 6 nested calls per
+    level, more than the default recursion limit of Python allows for the default maximum depth.
+
+    :param recursionLimit: Recursion limit to use, the current one is kept when it is higher.
+    """
+
+    oldRecursionLimit = sys.getrecursionlimit()
+    sys.setrecursionlimit(max(oldRecursionLimit, recursionLimit))
+    try:
+        yield
+    finally:
+        sys.setrecursionlimit(oldRecursionLimit)
 
 
 class ZserioCompilerError(Exception):

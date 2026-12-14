@@ -34,6 +34,24 @@ from zserio.hashcode import (
     calc_hashcode_object_array,
 )
 from zserio.exception import PythonRuntimeException
+from zserio.readlimits import ARRAY_ELEMENT_SIZE
+
+
+def _charge_array_memory(reader: typing.Any, read_size: int) -> None:
+    """
+    Charges the memory an array read will create against the memory limit of the reader.
+
+    A reader which only imitates BitStreamReader and has no charge_array_memory method is not charged, so it
+    keeps working, but its reads are not protected by any memory limit.
+
+    :param reader: Bit stream from which the array is read.
+    :param read_size: Number of array elements.
+    :raises PythonRuntimeException: When the charged memory would exceed the memory limit.
+    """
+
+    charge_array_memory = getattr(reader, "charge_array_memory", None)
+    if charge_array_memory is not None:
+        charge_array_memory(read_size, ARRAY_ELEMENT_SIZE)
 
 
 class Array:
@@ -340,6 +358,7 @@ class Array:
             element_size = self._array_traits.bitsizeof()
             remaining_bits = reader.buffer_bitsize - reader.bitposition
             read_size = remaining_bits // element_size
+            _charge_array_memory(reader, read_size)
             for _ in range(read_size):
                 # we know that no traits NEEDS_READ_INDEX here
                 append(array_traits_read(reader))
@@ -353,6 +372,8 @@ class Array:
                 element_size = self._array_traits.bitsizeof()
                 if reader.bitposition + read_size * element_size > reader.buffer_bitsize:
                     raise PythonRuntimeException("BitStreamReader: Reading beyond the stream end!")
+
+            _charge_array_memory(reader, read_size)
 
             if self._check_offset_method is not None:
                 check_offset = self._check_offset_method
@@ -392,6 +413,8 @@ class Array:
             read_size = reader.read_varsize()
         else:
             read_size = size
+
+        _charge_array_memory(reader, read_size)
 
         if read_size > 0:
             context = self._packed_array_traits.create_context()

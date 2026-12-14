@@ -1,5 +1,7 @@
 #include "BitBuffer.h"
 
+#include "zserio/BitPositionUtil.h"
+
 namespace
 {
 
@@ -9,7 +11,7 @@ zserio::BitBuffer bitBufferInit(const py::buffer_info& bufferInfo, py::object op
     if (!optionalBitSize.is(py::none()))
     {
         const size_t bitSize = optionalBitSize.cast<size_t>();
-        if ((bitSize + 7) / 8 > static_cast<size_t>(bufferInfo.size))
+        if (zserio::bitSizeToByteSize(bitSize) > static_cast<size_t>(bufferInfo.size))
             throw zserio::CppRuntimeException("BitBuffer: Bit size out of range for given buffer!");
 
         return zserio::BitBuffer(buffer, bitSize);

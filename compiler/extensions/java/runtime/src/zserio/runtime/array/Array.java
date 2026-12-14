@@ -302,6 +302,7 @@ public final class Array implements Comparable<Array>
             }
         }
 
+        reader.chargeArrayMemory(readSize, rawArray.getElementSize());
         resetRawArray(readSize, reader);
 
         for (int index = 0; index < readSize; ++index)
@@ -346,6 +347,7 @@ public final class Array implements Comparable<Array>
         checkIfPackable();
 
         final int readSize = (arrayType == ArrayType.AUTO) ? reader.readVarSize() : size;
+        reader.chargeArrayMemory(readSize, rawArray.getElementSize());
         resetRawArray(readSize, reader);
 
         if (readSize > 0)
@@ -446,7 +448,8 @@ public final class Array implements Comparable<Array>
         final int arraySize = rawArray.size();
         if (index >= arraySize)
         {
-            final int newArraySize = (index * 2 > readSize) ? readSize : index * 2;
+            // index is compared with the half of readSize to prevent integer overflow of index * 2
+            final int newArraySize = (index > readSize / 2) ? readSize : Math.max(index * 2, index + 1);
             rawArray.resize(newArraySize);
         }
         rawArray.setElement(element, index);

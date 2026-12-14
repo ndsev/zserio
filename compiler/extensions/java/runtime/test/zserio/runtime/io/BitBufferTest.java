@@ -39,6 +39,23 @@ public class BitBufferTest
         final long outOfRangeBitSize = 9;
         final byte[] outOfRangeBuffer = new byte[1];
         assertThrows(IllegalArgumentException.class, () -> new BitBuffer(outOfRangeBuffer, outOfRangeBitSize));
+
+        final long negativeBitSize = -1;
+        assertThrows(IllegalArgumentException.class, () -> new BitBuffer(outOfRangeBuffer, negativeBitSize));
+        assertThrows(IllegalArgumentException.class, () -> new BitBuffer(emptyBuffer, negativeBitSize));
+    }
+
+    @Test
+    public void bitSizesInLastByte()
+    {
+        final byte[] buffer = new byte[] {(byte)0xAB, (byte)0xCD, (byte)0xEF};
+        for (long bitSize = 17; bitSize <= 24; ++bitSize)
+        {
+            final BitBuffer bitBuffer = new BitBuffer(buffer, bitSize);
+            assertEquals(bitSize, bitBuffer.getBitSize());
+            assertEquals(buffer.length, bitBuffer.getByteSize());
+            assertEquals(buffer.length, bitBuffer.getBuffer().length);
+        }
     }
 
     @Test

@@ -49,6 +49,13 @@ struct CreatorObject
     optional CreatorNested(value) optionalNested;
 };
 
+struct CreatorRecursive
+{
+    uint32 value;
+    optional CreatorRecursive nested;
+    CreatorRecursive children[];
+};
+
 bitmask uint32 WalkerBitmask
 {
     ZERO

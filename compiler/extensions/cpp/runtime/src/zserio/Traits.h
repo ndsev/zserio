@@ -23,6 +23,8 @@ class Span;
 
 class ArrayPreallocation;
 
+class ReadLimits;
+
 namespace detail
 {
 
@@ -137,6 +139,19 @@ struct is_first_array_preallocation : std::false_type
 
 template <typename T, typename... ARGS>
 struct is_first_array_preallocation<T, ARGS...> : std::is_same<typename std::decay<T>::type, ArrayPreallocation>
+{};
+/** \} */
+
+/**
+ * Trait used to check whether the first type of ARGS is ReadLimits.
+ * \{
+ */
+template <typename... ARGS>
+struct is_first_read_limits : std::false_type
+{};
+
+template <typename T, typename... ARGS>
+struct is_first_read_limits<T, ARGS...> : std::is_same<typename std::decay<T>::type, ReadLimits>
 {};
 /** \} */
 

@@ -39,6 +39,7 @@ jobs:
       run: |
         choco install wget
         choco install zip --version=3.0.0.20251001
+        choco install unzip --version=6.0.0.20250209
 
     - name: Set up Java ${{matrix.java-version}}
       uses: actions/setup-java@v4

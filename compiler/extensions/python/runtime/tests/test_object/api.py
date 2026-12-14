@@ -5,6 +5,7 @@ from test_object.creator_enum import CreatorEnum
 from test_object.creator_bitmask import CreatorBitmask
 from test_object.creator_nested import CreatorNested
 from test_object.creator_object import CreatorObject
+from test_object.creator_recursive import CreatorRecursive
 from test_object.walker_bitmask import WalkerBitmask
 from test_object.walker_nested import WalkerNested
 from test_object.walker_union import WalkerUnion
