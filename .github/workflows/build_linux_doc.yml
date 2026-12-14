@@ -38,7 +38,8 @@ jobs:
 
     - name: Install specific version of HTML validator (v.Nu)
       run: |
-        wget https://github.com/validator/validator/releases/download/20.6.30/vnu.jar_20.6.30.zip \
+        wget --tries=10 --waitretry=10 --retry-on-http-error=429,500,502,503,504 \
+            https://github.com/validator/validator/releases/download/20.6.30/vnu.jar_20.6.30.zip \
             -P "${RUNNER_WORKSPACE}"
         unzip "${RUNNER_WORKSPACE}"/vnu.jar_20.6.30.zip -d "${RUNNER_WORKSPACE}"
         mv "${RUNNER_WORKSPACE}"/dist "${RUNNER_WORKSPACE}"/vnu-20.6.30
