@@ -51,7 +51,8 @@ jobs:
 
     - name: Install specific version of Java static code analysis tool (spotbugs)
       run: |
-        wget https://repo.maven.apache.org/maven2/com/github/spotbugs/spotbugs/4.8.2/spotbugs-4.8.2.zip \
+        wget --tries=10 --waitretry=10 --retry-on-http-error=429,500,502,503,504 \
+            https://repo.maven.apache.org/maven2/com/github/spotbugs/spotbugs/4.8.2/spotbugs-4.8.2.zip \
             -P "${RUNNER_WORKSPACE}"
         unzip "${RUNNER_WORKSPACE}"/spotbugs-4.8.2.zip -d "${RUNNER_WORKSPACE}"
 
