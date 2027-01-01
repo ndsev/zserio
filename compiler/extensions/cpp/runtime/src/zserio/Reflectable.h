@@ -1614,6 +1614,11 @@ public:
     {
         return static_cast<double>(getValue());
     }
+
+    string<ALLOC> toString(const ALLOC& allocator) const override
+    {
+        return ::zserio::toString(getValue(), allocator);
+    }
 };
 
 /**

@@ -251,7 +251,7 @@ protected:
         ASSERT_DOUBLE_EQ(value, reflectable->toDouble());
         ASSERT_THROW(reflectable->toInt(), CppRuntimeException);
         ASSERT_THROW(reflectable->toUInt(), CppRuntimeException);
-        ASSERT_THROW(reflectable->toString(), CppRuntimeException); // NOT IMPLEMENTED!
+        ASSERT_EQ(zserio::toString(value), reflectable->toString());
 
         checkCppTypeGetters(value, reflectable, "checkFloatingPoint");
 

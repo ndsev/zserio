@@ -2,8 +2,10 @@
 #define ZSERIO_STRING_CONVERT_UTIL_H_INC
 
 #include <array>
+#include <iomanip>
 #include <limits>
 #include <sstream>
+#include <type_traits>
 
 #include "zserio/RebindAlloc.h"
 #include "zserio/String.h"
@@ -162,7 +164,8 @@ inline const char* convertBoolToString(bool value)
  *
  * \return String representation of the given integral value.
  */
-template <typename ALLOC, typename T>
+template <typename ALLOC, typename T,
+        typename std::enable_if<!std::is_floating_point<T>::value, int>::type = 0>
 string<ALLOC> toString(T value, const ALLOC& allocator = ALLOC())
 {
     std::array<char, 24> buffer = {};
@@ -182,6 +185,28 @@ template <typename ALLOC>
 string<ALLOC> toString(bool value, const ALLOC& allocator = ALLOC())
 {
     return string<ALLOC>(convertBoolToString(value), allocator);
+}
+
+/**
+ * Converts a floating point value to string using the given allocator. Defined for convenience.
+ *
+ * The value is formatted with the maximum number of digits necessary to restore the same value
+ * (see std::numeric_limits<T>::max_digits10) and the resulting string is allocated using the given
+ * allocator only.
+ *
+ * \param value     Value to convert.
+ * \param allocator Allocator to use for the string allocation.
+ *
+ * \return String representation of the given floating point value.
+ */
+template <typename ALLOC, typename T,
+        typename std::enable_if<std::is_floating_point<T>::value, int>::type = 0>
+string<ALLOC> toString(T value, const ALLOC& allocator = ALLOC())
+{
+    std::ostringstream stream;
+    stream << std::setprecision(std::numeric_limits<T>::max_digits10) << value;
+    const std::string formatted = stream.str();
+    return string<ALLOC>(formatted.begin(), formatted.end(), allocator);
 }
 
 /**
